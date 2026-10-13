@@ -148,6 +148,7 @@ builder.Services.AddScoped<IBaseAddressProvider>(sp => sp.GetRequiredService<Com
 | `BaseQueryPanel` | 查詢條件區 + 查詢(Y)／重設(C) |
 | `BaseDataGrid<TGridItem>` | 資料清單：筆數、工具列、分頁、無資料訊息；`ColumnWidths` 設定欄寬 |
 | `BaseFormDialog` | 表單對話框：欄位版面、資料驗證、儲存(Y)／取消(N) |
+| `BaseCalendar` | 行事曆（月檢視）：格內列出事件，超過 `MaxEventsPerDay` 顯示「+N 筆」；`@bind-Month`、`Events`（`BaseCalendarEvent`）、`Roc`、`@bind-SelectedDate`、`OnDateClick`、`OnEventClick`、`IsHoliday`（預設週六日） |
 
 | 服務 | 用途 |
 |------|------|
@@ -278,6 +279,26 @@ builder.Services.AddScoped<IBaseAddressProvider>(sp => sp.GetRequiredService<Com
 }
 ```
 
+### 行事曆
+
+```razor
+<BaseCalendar @bind-Month="month" Events="events"
+              OnDateClick="AddAsync" OnEventClick="EditAsync" />
+
+@code {
+    private DateTime? month;    // null 為本月；換月時更新為該月 1 日
+    private IReadOnlyList<BaseCalendarEvent> events = [
+        new(key, "教育訓練", new DateTime(2026, 10, 8), new DateTime(2026, 10, 9), Color: "#e08e0b"),
+    ];
+
+    private Task AddAsync(DateTime date) { ... }                   // 點日期：例如開啟新增對話框並預帶日期
+    private Task EditAsync(BaseCalendarEvent e) { ... }            // 點事件：e.Key 為資料主鍵
+}
+```
+
+- 日期格為按鈕，Tab 移動、Enter 即點選；點事件不會同時觸發點日期。
+- 窄螢幕時事件改以色點顯示。完整範例見系統的 `Pages/Demo/CalendarDemo.razor`。
+
 ## 自訂外觀
 
 - **主題色**：`<BaseProviders AccentColor="#0f6cbd" />`（預設綠色 `#4f8f26`）
@@ -295,7 +316,7 @@ builder.Services.AddScoped<IBaseAddressProvider>(sp => sp.GetRequiredService<Com
 
 ## 測試
 
-規則類別（`BaseNumberFormat`、`BaseDateFormat`、`BaseDateRangeRules`、`BasePhoneFormat`、`BaseUploadRules`、`BaseAccessKeys`）
+規則類別（`BaseNumberFormat`、`BaseDateFormat`、`BaseDateRangeRules`、`BaseCalendarRules`、`BasePhoneFormat`、`BaseUploadRules`、`BaseAccessKeys`）
 與各元件都有單元測試，位於 `tests/BaseComponents.Tests`：
 
 ```powershell

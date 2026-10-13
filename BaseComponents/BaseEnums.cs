@@ -46,5 +46,8 @@ namespace BaseComponents
         Confirm,
         Upload,
         Download,
+        Previous,
+        Next,
+        Today,
     }
 }

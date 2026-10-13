@@ -112,6 +112,15 @@
                 Hint="請依範本格式填寫（帳號,電子郵件,姓名），第一列為標題。此處僅示範檢查，不會寫入資料庫。"
                 OnUpload="ImportDemoAsync" />
 
+<div class="section-title">行事曆</div>
+<p class="text-muted">
+    月檢視，標題預設民國年；週六、週日為紅字；多日事件每天都會顯示，超過 3 筆顯示「+N 筆」。
+    此處為記憶體中的範例事件，可新增、修改、刪除的完整範例請見 <a href="demo/calendar">行事曆（範例畫面）</a>。
+</p>
+<BaseCalendar Events="calendarEvents" @bind-SelectedDate="calendarSelected"
+              OnDateClick="@(d => Notifier.Info($"點日期 {BaseDateFormat.ToRoc(d)}"))"
+              OnEventClick="@(e => Notifier.Info($"點事件「{e.Title}」"))" />
+
 <div class="section-title">唯讀與停用</div>
 <div class="base-field-grid">
     <BaseField Label="唯讀">
@@ -248,6 +257,25 @@
     }
 
     private void Clicked(string text) => Notifier.Info($"按下「{text}」");
+
+    // ---------- 行事曆範例事件 (以本月為基準) ----------
+    private DateTime? calendarSelected;
+
+    private static readonly IReadOnlyList<BaseCalendarEvent> calendarEvents = CreateCalendarEvents();
+
+    private static IReadOnlyList<BaseCalendarEvent> CreateCalendarEvents()
+    {
+        var first = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+        return
+        [
+            new(1, "月初盤點", first, Color: "#2f6fb5"),
+            new(2, "教育訓練", first.AddDays(7), first.AddDays(9), "#e08e0b"),
+            new(3, "部門會議", first.AddDays(14), Color: "#2f6fb5"),
+            new(4, "系統上線", first.AddDays(14), Color: "#6fae3f"),
+            new(5, "主管會報", first.AddDays(14), Color: "#2f6fb5"),
+            new(6, "年度稽核", first.AddDays(14), Color: "#c0392b", Tooltip: "超過 3 筆時顯示 +N 筆"),
+        ];
+    }
 
     private async Task ConfirmDeleteAsync()
     {

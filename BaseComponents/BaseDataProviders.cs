@@ -53,4 +53,21 @@ namespace BaseComponents
 
         public static BaseUploadResult Fail(params string[] messages) => new(false, messages);
     }
+
+    /// <summary>
+    /// 行事曆事件 (BaseCalendar 顯示用)
+    /// </summary>
+    /// <param name="Key">識別值，點事件時用來找回原資料 (例如資料表主鍵)</param>
+    /// <param name="Title">標題 (顯示在日期格內)</param>
+    /// <param name="Start">開始日期</param>
+    /// <param name="End">結束日期；null 表示單日事件</param>
+    /// <param name="Color">色塊顏色 (CSS 色碼)；null 使用預設綠色</param>
+    /// <param name="Tooltip">滑鼠停留時的說明；null 顯示標題</param>
+    public record BaseCalendarEvent(
+        object? Key,
+        string Title,
+        DateTime Start,
+        DateTime? End = null,
+        string? Color = null,
+        string? Tooltip = null);
 }

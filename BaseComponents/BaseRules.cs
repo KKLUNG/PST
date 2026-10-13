@@ -150,6 +150,58 @@ namespace BaseComponents
     }
 
     /// <summary>
+    /// 行事曆規則 (BaseCalendar 使用)
+    /// </summary>
+    public static class BaseCalendarRules
+    {
+        /// <summary>月曆固定顯示 6 週</summary>
+        public const int GridDays = 42;
+
+        private static readonly System.Globalization.TaiwanCalendar TaiwanCalendar = new();
+
+        /// <summary>取該月 1 日 (去除時間)</summary>
+        public static DateTime FirstOfMonth(DateTime date) => new(date.Year, date.Month, 1);
+
+        /// <summary>
+        /// 月曆格子的 42 天：從該月 1 日所在週的週日開始
+        /// 例：2026/10 (1 日為週四) → 2026/09/27 ~ 2026/11/07
+        /// </summary>
+        public static IReadOnlyList<DateTime> GetMonthGrid(DateTime month)
+        {
+            var first = FirstOfMonth(month);
+            var start = first.AddDays(-(int)first.DayOfWeek);
+            return Enumerable.Range(0, GridDays).Select(i => start.AddDays(i)).ToList();
+        }
+
+        /// <summary>月份標題：民國「115 年 10 月」、西元「2026 年 10 月」</summary>
+        public static string FormatMonthTitle(DateTime month, bool roc) =>
+            $"{(roc ? TaiwanCalendar.GetYear(month) : month.Year)} 年 {month.Month} 月";
+
+        /// <summary>
+        /// 事件是否發生在指定日期 (只比日期)；多日事件在起訖之間每天都算
+        /// 迄日未設定或早於起日時視為單日事件
+        /// </summary>
+        public static bool OccursOn(BaseCalendarEvent calendarEvent, DateTime date)
+        {
+            var start = calendarEvent.Start.Date;
+            var end = calendarEvent.End is { } e && e.Date > start ? e.Date : start;
+            return date.Date >= start && date.Date <= end;
+        }
+
+        /// <summary>指定日期的事件，依開始時間、標題排序</summary>
+        public static IReadOnlyList<BaseCalendarEvent> EventsOn(IEnumerable<BaseCalendarEvent>? events, DateTime date) =>
+            (events ?? [])
+                .Where(x => OccursOn(x, date))
+                .OrderBy(x => x.Start)
+                .ThenBy(x => x.Title, StringComparer.Ordinal)
+                .ToList();
+
+        /// <summary>預設假日：週六、週日</summary>
+        public static bool IsWeekend(DateTime date) =>
+            date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+    }
+
+    /// <summary>
     /// 電話號碼拆解與組合 (BaseMobile、BaseTelephone 使用)
     /// </summary>
     public static class BasePhoneFormat

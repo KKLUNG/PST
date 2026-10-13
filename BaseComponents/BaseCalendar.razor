@@ -1,0 +1,144 @@
+@*
+    行事曆 (月檢視)
+    - 6 週 × 7 天的月曆，週日開頭；格內列出當天事件，超過 MaxEventsPerDay 顯示「+N 筆」
+    - 標題預設民國年 (115 年 10 月)，Roc="false" 改西元
+    - 點日期 → OnDateClick (例如新增)；點事件 → OnEventClick (例如編輯)，不會同時觸發點日期
+    - 日期格為按鈕：Tab 移動、Enter／空白鍵等同點擊
+    - 假日 (預設週六、週日) 以紅字顯示，可用 IsHoliday 自訂 (例如接營業日資料)
+    用法：
+    <BaseCalendar @bind-Month="month" Events="events"
+                  OnDateClick="AddAsync" OnEventClick="EditAsync" />
+*@
+<div class="base-calendar @Class">
+    <div class="base-calendar-header">
+        <BaseButton Text="上個月" AccessKey="" Icon="BaseIcon.Previous" OnClick="() => MoveAsync(-1)" Class="base-calendar-prev" />
+        <span class="base-calendar-title" aria-live="polite">@BaseCalendarRules.FormatMonthTitle(CurrentMonth, Roc)</span>
+        <BaseButton Text="下個月" AccessKey="" Icon="BaseIcon.Next" OnClick="() => MoveAsync(1)" Class="base-calendar-next" />
+        <BaseButton Text="今天" AccessKey="" Icon="BaseIcon.Today" OnClick="GoTodayAsync" Class="base-calendar-today-button" />
+    </div>
+
+    <div class="base-calendar-grid" role="grid" aria-label="@BaseCalendarRules.FormatMonthTitle(CurrentMonth, Roc)">
+        @foreach (var name in WeekdayNames)
+        {
+            <div class="base-calendar-weekday" role="columnheader">@name</div>
+        }
+
+        @foreach (var date in BaseCalendarRules.GetMonthGrid(CurrentMonth))
+        {
+            var dayEvents = BaseCalendarRules.EventsOn(Events, date);
+            var hidden = dayEvents.Count - MaxEventsPerDay;
+            <div class="@DayClass(date)" role="gridcell" data-date="@date.ToString("yyyy-MM-dd")"
+                 @onclick="() => DateClickAsync(date)">
+                <button type="button" class="base-calendar-day-number" aria-label="@DayLabel(date, dayEvents.Count)">
+                    @date.Day
+                </button>
+                @foreach (var item in dayEvents.Take(MaxEventsPerDay))
+                {
+                    <button type="button" class="base-calendar-event" title="@(item.Tooltip ?? item.Title)"
+                            style="@(item.Color is null ? null : $"--base-calendar-event-color: {item.Color}")"
+                            @onclick="() => EventClickAsync(item)" @onclick:stopPropagation="true">
+                        @item.Title
+                    </button>
+                }
+                @if (hidden > 0)
+                {
+                    <span class="base-calendar-more">+@hidden 筆</span>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private static readonly string[] WeekdayNames = ["日", "一", "二", "三", "四", "五", "六"];
+
+    /// <summary>顯示的月份 (取該月 1 日)；未設定時為本月</summary>
+    [Parameter] public DateTime? Month { get; set; }
+
+    [Parameter] public EventCallback<DateTime?> MonthChanged { get; set; }
+
+    /// <summary>事件</summary>
+    [Parameter] public IReadOnlyList<BaseCalendarEvent>? Events { get; set; }
+
+    /// <summary>標題顯示民國年 (預設 true)</summary>
+    [Parameter] public bool Roc { get; set; } = true;
+
+    /// <summary>選取的日期 (點日期時更新)</summary>
+    [Parameter] public DateTime? SelectedDate { get; set; }
+
+    [Parameter] public EventCallback<DateTime?> SelectedDateChanged { get; set; }
+
+    /// <summary>點日期 (例如開啟新增對話框並預帶日期)</summary>
+    [Parameter] public EventCallback<DateTime> OnDateClick { get; set; }
+
+    /// <summary>點事件 (例如開啟編輯對話框)</summary>
+    [Parameter] public EventCallback<BaseCalendarEvent> OnEventClick { get; set; }
+
+    /// <summary>每格最多顯示幾筆事件，其餘顯示「+N 筆」(預設 3)</summary>
+    [Parameter] public int MaxEventsPerDay { get; set; } = 3;
+
+    /// <summary>自訂假日判斷；未設定時週六、週日為假日</summary>
+    [Parameter] public Func<DateTime, bool>? IsHoliday { get; set; }
+
+    /// <summary>今天 (測試用，未設定時為系統日期)</summary>
+    [Parameter] public DateTime? Today { get; set; }
+
+    [Parameter] public string? Class { get; set; }
+
+    private DateTime? shownMonth;
+
+    private DateTime TodayDate => (Today ?? DateTime.Today).Date;
+
+    private DateTime CurrentMonth => BaseCalendarRules.FirstOfMonth(shownMonth ?? Month ?? TodayDate);
+
+    protected override void OnParametersSet()
+    {
+        // 父元件有繫結 Month 時以父元件為準；未繫結時由元件自行記住目前月份
+        if (Month is not null)
+        {
+            shownMonth = null;
+        }
+    }
+
+    private Task MoveAsync(int months) => SetMonthAsync(CurrentMonth.AddMonths(months));
+
+    private Task GoTodayAsync() => SetMonthAsync(BaseCalendarRules.FirstOfMonth(TodayDate));
+
+    private async Task SetMonthAsync(DateTime month)
+    {
+        if (MonthChanged.HasDelegate)
+        {
+            await MonthChanged.InvokeAsync(month);
+        }
+        else
+        {
+            shownMonth = month;
+        }
+    }
+
+    private async Task DateClickAsync(DateTime date)
+    {
+        await SelectedDateChanged.InvokeAsync(date);
+        await OnDateClick.InvokeAsync(date);
+    }
+
+    private Task EventClickAsync(BaseCalendarEvent item) => OnEventClick.InvokeAsync(item);
+
+    private bool Holiday(DateTime date) => IsHoliday?.Invoke(date) ?? BaseCalendarRules.IsWeekend(date);
+
+    private string DayClass(DateTime date)
+    {
+        var classes = new List<string> { "base-calendar-day" };
+        if (date.Month != CurrentMonth.Month) classes.Add("base-calendar-other-month");
+        if (date == TodayDate) classes.Add("base-calendar-today");
+        if (SelectedDate?.Date == date) classes.Add("base-calendar-selected");
+        if (Holiday(date)) classes.Add("base-calendar-holiday");
+        return string.Join(' ', classes);
+    }
+
+    private string DayLabel(DateTime date, int eventCount)
+    {
+        var text = Roc ? BaseDateFormat.ToRoc(date) : date.ToString("yyyy/MM/dd");
+        return eventCount > 0 ? $"{text}，{eventCount} 筆事件" : text;
+    }
+}

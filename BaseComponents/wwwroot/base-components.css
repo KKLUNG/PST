@@ -317,6 +317,136 @@ fluent-text-field[data-uppercase]::part(control) {
     margin-top: 4px;
 }
 
+/* ========== 行事曆 (BaseCalendar) ========== */
+.base-calendar {
+    border: 1px solid var(--base-border);
+    background: #fff;
+}
+
+.base-calendar-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    background: var(--base-label-bg);
+    border-bottom: 1px solid var(--base-border);
+}
+
+.base-calendar-title {
+    min-width: 130px;
+    text-align: center;
+    font-size: 1.15em;
+    font-weight: bold;
+    color: var(--base-green-dark);
+}
+
+.base-calendar-today-button {
+    margin-left: auto;
+}
+
+.base-calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.base-calendar-weekday {
+    padding: 4px;
+    text-align: center;
+    font-weight: bold;
+    color: #fff;
+    background: linear-gradient(to bottom, var(--base-green-light), var(--base-green-main));
+}
+
+.base-calendar-day {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 92px;
+    padding: 2px 4px 4px;
+    border-right: 1px solid #e3eed6;
+    border-bottom: 1px solid #e3eed6;
+    cursor: pointer;
+    overflow: hidden;
+}
+
+.base-calendar-day:nth-child(7n) {
+    border-right: none;
+}
+
+.base-calendar-day:hover {
+    background: #f4f9ee;
+}
+
+.base-calendar-day-number {
+    align-self: flex-start;
+    min-width: 26px;
+    padding: 1px 4px;
+    border: none;
+    border-radius: 13px;
+    background: transparent;
+    font: inherit;
+    color: #333;
+    cursor: pointer;
+}
+
+.base-calendar-day-number:focus-visible,
+.base-calendar-event:focus-visible {
+    outline: 2px solid var(--base-green-dark);
+    outline-offset: 1px;
+}
+
+.base-calendar-holiday .base-calendar-day-number {
+    color: var(--base-danger);
+}
+
+.base-calendar-other-month {
+    background: #fafafa;
+}
+
+.base-calendar-other-month .base-calendar-day-number {
+    opacity: 0.45;
+}
+
+.base-calendar-today .base-calendar-day-number {
+    background: var(--base-green-main);
+    color: #fff;
+    font-weight: bold;
+}
+
+.base-calendar-selected {
+    background: var(--base-label-bg);
+    box-shadow: inset 0 0 0 2px var(--base-green-main);
+}
+
+.base-calendar-event {
+    --base-calendar-event-color: var(--base-green-main);
+    display: block;
+    width: 100%;
+    padding: 1px 6px;
+    border: none;
+    border-left: 4px solid var(--base-calendar-event-color);
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--base-calendar-event-color) 15%, #fff);
+    font: inherit;
+    font-size: 0.85em;
+    color: #333;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+
+.base-calendar-event:hover {
+    background: color-mix(in srgb, var(--base-calendar-event-color) 30%, #fff);
+}
+
+.base-calendar-more {
+    font-size: 0.8em;
+    color: #666;
+    padding-left: 6px;
+}
+
 /* ========== 窄螢幕：欄位改為一列一組 ========== */
 @media (max-width: 760px) {
     .base-field-grid {
@@ -325,5 +455,31 @@ fluent-text-field[data-uppercase]::part(control) {
 
     .base-field-content {
         grid-column: auto;
+    }
+
+    /* 行事曆：格內事件改為色點，不顯示標題 */
+    .base-calendar-day {
+        min-height: 56px;
+        flex-flow: row wrap;
+        align-content: flex-start;
+    }
+
+    /* 日期獨占一行 (以右邊界撐開換行，不拉長今天的圓角底色) */
+    .base-calendar-day-number {
+        margin-right: 100%;
+    }
+
+    .base-calendar-event {
+        width: 10px;
+        height: 10px;
+        padding: 0;
+        border: none;
+        border-radius: 50%;
+        background: var(--base-calendar-event-color);
+        font-size: 0;
+    }
+
+    .base-calendar-more {
+        padding-left: 2px;
     }
 }

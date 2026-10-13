@@ -1,0 +1,137 @@
+@page "/demo/calendar"
+@attribute [Authorize]
+@using BlazorUserManagement.Data.Cms
+@using BlazorUserManagement.Models
+@inject CmsDataService CmsData
+@inject BaseDialogService Dialog
+@inject BaseNotifier Notifier
+@inject IBaseParameterProvider ParameterProvider
+
+@*
+    範例畫面：行事曆
+    點日期新增事件 (預帶起日)、點事件編輯；下方列出本月事件，可編輯、刪除
+    資料存放在測試資料暫存表 CMSData (PageName = CalendarEvents)
+*@
+
+<PageTitle>行事曆 - 使用者管理系統</PageTitle>
+<SectionContent SectionName="breadcrumb">郵件作業 &gt; 行事曆（範例畫面）</SectionContent>
+
+<div class="msg msg-info">此為範例畫面，事件存放在測試資料暫存表 CMSData（PageName = @CalendarEventForm.CmsPageName）。點日期新增事件，點事件修改。</div>
+
+<div class="calendar-legend">
+    @foreach (var option in categories)
+    {
+        <span class="calendar-legend-item">
+            <span class="calendar-legend-color" style="background: @CalendarEventForm.CategoryColor(option.Value)"></span>@option.Text
+        </span>
+    }
+</div>
+
+<BaseCalendar @bind-Month="month" @bind-SelectedDate="selectedDate" Events="events"
+              OnDateClick="AddAsync" OnEventClick="EditAsync" />
+
+<div class="section-title">本月事件</div>
+<BaseDataGrid Items="MonthRecords" Loading="loading" ColumnWidths="200px 90px 1fr 210px" EmptyText="本月沒有事件">
+    <ToolBarContent>
+        <BaseButton Text="新增" Kind="BaseButtonKind.Primary" Icon="BaseIcon.Add" OnClick="() => AddAsync(selectedDate ?? DateTime.Today)" />
+    </ToolBarContent>
+    <Columns>
+        <TemplateColumn Title="日期" Context="r">@DateText(r.Model)</TemplateColumn>
+        <TemplateColumn Title="類別" Context="r">@CategoryText(r.Model.Category)</TemplateColumn>
+        <PropertyColumn Property="r => r.Model.Title" Title="標題" />
+        <TemplateColumn Title="操作" Align="Align.Center" Context="r">
+            <BaseButton Text="編輯" AccessKey="" Icon="BaseIcon.Edit" OnClick="() => EditRecordAsync(r.PKey)" />
+            <BaseButton Text="刪除" AccessKey="" Kind="BaseButtonKind.Danger" Icon="BaseIcon.Delete" OnClick="() => DeleteAsync(r)" />
+        </TemplateColumn>
+    </Columns>
+</BaseDataGrid>
+
+@code {
+    private DateTime? month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateTime? selectedDate;
+    private List<CmsRecord<CalendarEventForm>> records = new();
+    private IReadOnlyList<BaseCalendarEvent> events = [];
+    private IReadOnlyList<BaseOption<string>> categories = [];
+    private bool loading;
+
+    /// <summary>與目前月份有交集的事件 (含跨月的多日事件)</summary>
+    private IEnumerable<CmsRecord<CalendarEventForm>> MonthRecords
+    {
+        get
+        {
+            var first = month ?? DateTime.Today;
+            var last = first.AddMonths(1).AddDays(-1);
+            return records
+                .Where(r => r.Model.StartDate is { } start
+                            && start.Date <= last
+                            && (r.Model.EndDate ?? start).Date >= first)
+                .OrderBy(r => r.Model.StartDate)
+                .ThenBy(r => r.Model.Title);
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        categories = await ParameterProvider.GetOptionsAsync(CalendarEventForm.CategorySetItem);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        try
+        {
+            records = await CmsData.ListAsync<CalendarEventForm>(CalendarEventForm.CmsPageName);
+            events = records
+                .Where(r => r.Model.StartDate is not null)
+                .Select(r => r.Model.ToCalendarEvent(r.PKey))
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            Notifier.Error($"讀取失敗：{ex.Message}");
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task AddAsync(DateTime date)
+    {
+        if (await Dialog.ShowFormAsync<CalendarEventDialog, CalendarEventArgs>("新增事件", new CalendarEventArgs(null, date)))
+        {
+            await LoadAsync();
+        }
+    }
+
+    private Task EditAsync(BaseCalendarEvent item) => EditRecordAsync((Guid)item.Key!);
+
+    private async Task EditRecordAsync(Guid pkey)
+    {
+        if (await Dialog.ShowFormAsync<CalendarEventDialog, CalendarEventArgs>("修改事件", new CalendarEventArgs(pkey)))
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task DeleteAsync(CmsRecord<CalendarEventForm> record)
+    {
+        if (!await Dialog.ConfirmAsync($"確定要刪除事件「{record.Model.Title}」？", "刪除確認", "刪除"))
+        {
+            return;
+        }
+
+        await CmsData.DeleteAsync(record.PKey);
+        Notifier.Success($"事件「{record.Model.Title}」已刪除");
+        await LoadAsync();
+    }
+
+    private static string DateText(CalendarEventForm form) =>
+        form.EndDate is { } end && end.Date != form.StartDate?.Date
+            ? $"{BaseDateFormat.ToRoc(form.StartDate)} ～ {BaseDateFormat.ToRoc(end)}"
+            : BaseDateFormat.ToRoc(form.StartDate);
+
+    private string CategoryText(string? code) =>
+        categories.FirstOrDefault(x => x.Value == code)?.Text ?? code ?? string.Empty;
+}

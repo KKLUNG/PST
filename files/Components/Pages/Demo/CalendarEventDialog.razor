@@ -1,0 +1,78 @@
+@* 行事曆事件新增／編輯對話框：Content.PKey 有值為編輯，null 為新增 (以 Content.Date 預帶起日) *@
+@using BlazorUserManagement.Data.Cms
+@using BlazorUserManagement.Models
+@implements IDialogContentComponent<CalendarEventArgs>
+@inject CmsDataService CmsData
+@inject BaseNotifier Notifier
+
+@if (loaded)
+{
+    <BaseFormDialog Model="model" OnSave="SaveAsync">
+        <BaseField Label="標題" Required="true" ColSpan="2">
+            <BaseTextBox @bind-Value="model.Title" MaxLength="50" AutoNext="false" Width="100%" />
+        </BaseField>
+        <BaseField Label="類別" Required="true" ColSpan="2">
+            <BaseParameterSelect @bind-Value="model.Category" SetItem="@CalendarEventForm.CategorySetItem" />
+        </BaseField>
+        <BaseField Label="日期" Required="true" ColSpan="2">
+            <BaseDateRange @bind-StartValue="model.StartDate" @bind-EndValue="model.EndDate" Roc="true"
+                           EndPlaceholder="迄日（單日免填）" />
+        </BaseField>
+        <BaseField Label="備註" ColSpan="2">
+            <BaseTextArea @bind-Value="model.Remark" MaxLength="200" Rows="2" />
+        </BaseField>
+    </BaseFormDialog>
+}
+
+@code {
+    [CascadingParameter] private FluentDialog? Dialog { get; set; }
+
+    /// <summary>對話框資料 (由 BaseDialogService.ShowFormAsync 傳入)</summary>
+    [Parameter] public CalendarEventArgs Content { get; set; } = default!;
+
+    private bool IsEditMode => Content.PKey.HasValue;
+
+    private CalendarEventForm model = new();
+    private bool loaded;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (IsEditMode)
+        {
+            var record = await CmsData.GetAsync<CalendarEventForm>(Content.PKey!.Value);
+            if (record is null)
+            {
+                Notifier.Error("找不到指定的事件，可能已被刪除");
+                if (Dialog is not null) await Dialog.CancelAsync();
+                return;
+            }
+            model = record.Model;
+        }
+        else
+        {
+            model.StartDate = Content.Date?.Date;
+        }
+
+        loaded = true;
+    }
+
+    private async Task<bool> SaveAsync()
+    {
+        var error = BaseDateRangeRules.GetError(model.StartDate, model.EndDate, 0);
+        if (error is not null)
+        {
+            Notifier.Error(error);
+            return false;
+        }
+
+        // 迄日與起日相同時視為單日事件
+        if (model.EndDate?.Date == model.StartDate?.Date)
+        {
+            model.EndDate = null;
+        }
+
+        await CmsData.SaveAsync(CalendarEventForm.CmsPageName, model, Content.PKey);
+        Notifier.Success(IsEditMode ? $"事件「{model.Title}」已更新" : $"事件「{model.Title}」已新增");
+        return true;
+    }
+}

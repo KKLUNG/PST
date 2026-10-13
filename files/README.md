@@ -10,6 +10,7 @@
 | 首頁 | `/` | 顯示登入者資訊與功能連結 |
 | 使用者維護 | `/users` | 依帳號、電子郵件、姓名、狀態查詢；新增、編輯（對話框）、刪除（確認視窗） |
 | 寄件登記（範例畫面） | `/demo/shipment` | 使用所有底層元件的完整輸入畫面：寄件人、收件人、郵件資訊、批次匯入；儲存後顯示「登記內容確認」供核對輸入結果（資料存在 CMSData） |
+| 行事曆（範例畫面） | `/demo/calendar` | 以 BaseCalendar 顯示月曆：點日期新增事件、點事件修改，下方列出本月事件可編輯、刪除（資料存在 CMSData） |
 | 底層元件展示 | `/dev/components` | 所有基礎元件的外觀、用法與鍵盤操作示範；可儲存、載入、修改、刪除（資料存在 CMSData） |
 
 規則：不可刪除或停用目前登入的帳號；編輯時密碼留空則維持原密碼；帳號建立後不可修改。
@@ -34,7 +35,7 @@ sqlcmd -S 伺服器名稱 -U 帳號 -P 密碼 -f 65001 -i Data\CreateDatabase.sq
 
 > ⚠️ 若伺服器上已有名為 `BlazorUserManagement` 的資料庫，腳本會**先刪除再重建**。
 
-再執行 `Data/CreateCommonTables.sql` 建立共用資料表（參數檔 `Parameters`、地址 `AddressAreas`，含範例資料）：
+再執行 `Data/CreateCommonTables.sql` 建立共用資料表（參數檔 `Parameters`、地址 `AddressAreas`、測試資料暫存表 `CMSData`，含範例資料；行事曆類別為參數群組 `CAL_TYPE`）：
 
 ```powershell
 sqlcmd -S 伺服器名稱 -U 帳號 -P 密碼 -d BlazorUserManagement -f 65001 -i Data\CreateCommonTables.sql
@@ -87,13 +88,14 @@ PST/
    │     ├─ Users/UserList.razor       使用者維護（查詢、清單、刪除）
    │     ├─ Users/UserEditDialog.razor 新增／編輯對話框
    │     ├─ Demo/ShipmentRegister.razor 寄件登記（範例畫面）
+   │     ├─ Demo/CalendarDemo.razor  行事曆（範例畫面），事件對話框 CalendarEventDialog.razor
    │     ├─ Dev/ComponentGallery.razor 底層元件展示
    │     ├─ Home.razor           首頁
    │     └─ Error.razor          錯誤頁
    ├─ Data/                      實體、DbContext、CreateDatabase.sql、CreateCommonTables.sql（參數檔、地址、CMSData）、Cms/（CMSData 存取）
    ├─ Services/                  AuthService（登入驗證）、UserService（使用者 CRUD）、CommonDataService（參數檔、地址資料，供底層元件使用）
    ├─ wwwroot/app.css            版面樣式（元件樣式在 BaseComponents）
-   ├─ Models/ShipmentForm.cs     寄件登記表單與驗證規則
+   ├─ Models/                    ShipmentForm（寄件登記）、ComponentDemoForm（元件展示）、CalendarEventForm（行事曆事件）
    ├─ wwwroot/templates/         匯入範本檔（users-sample.csv、shipments-sample.csv）
    ├─ Program.cs                 啟動設定、服務註冊、登出端點
    └─ appsettings.sample.json    設定檔範本（不含帳密）
@@ -109,7 +111,7 @@ PST/
 ## 測試資料暫存表 CMSData
 
 各畫面共用的測試資料表，以 `PageName` 區分是哪個畫面的資料（由 `CreateCommonTables.sql` 建立）。
-目前「底層元件展示」（`ComponentGallery`）與「寄件登記」（`ShipmentRegister`）的資料都存在這裡。
+目前「底層元件展示」（`ComponentGallery`）、「寄件登記」（`ShipmentRegister`）與「行事曆」（`CalendarEvents`）的資料都存在這裡。
 
 | 欄位 | 型別 | 用途 |
 |------|------|------|

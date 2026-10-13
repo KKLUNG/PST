@@ -530,7 +530,108 @@ await Button("刪除", shipmentConfirm).ClickAsync();
 Check("刪除後清單 2 筆", await Eventually(async () => await Count() == "2"), await Count());
 Check("刪除後 CMSData 2 筆", CmsCount("ShipmentRegister") == 2);
 
-Console.WriteLine("[8] 選單與登出");
+Console.WriteLine("[8] 行事曆（範例畫面）");
+// 以本月 20、22、24 日測試 (任何月份都存在)
+var thisMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+var day20 = thisMonth.AddDays(19);
+var day22 = thisMonth.AddDays(21);
+var day24 = thisMonth.AddDays(23);
+string MonthTitle(DateTime m) => $"{new System.Globalization.TaiwanCalendar().GetYear(m)} 年 {m.Month} 月";
+ILocator CalDay(DateTime d) => page.Locator($".base-calendar-day[data-date='{d:yyyy-MM-dd}']");
+int CalCount() => Convert.ToInt32(Sql("SELECT COUNT(*) FROM CMSData WHERE PageName = N'CalendarEvents'"));
+string? CalValue(string title, string column) =>
+    Sql($"SELECT TOP 1 CONVERT(nvarchar(1024), {column}, 23) FROM CMSData WHERE PageName = N'CalendarEvents' AND SX01 = N'{title}'") as string;
+
+await page.GetByRole(AriaRole.Link, new() { Name = "行事曆（範例）" }).ClickAsync();
+await page.WaitForURLAsync($"{BaseUrl}/demo/calendar");
+await page.Locator(".base-calendar-title").WaitForAsync();
+Check("選單進入行事曆，標題為本月民國年", await Eventually(async () => await page.Locator(".base-calendar-title").InnerTextAsync() == MonthTitle(thisMonth)),
+    await page.Locator(".base-calendar-title").InnerTextAsync());
+Check("月曆 42 格、類別圖例 4 項", await page.Locator(".base-calendar-day").CountAsync() == 42
+    && await Eventually(async () => await page.Locator(".calendar-legend-item").CountAsync() == 4));
+
+// 新增單日事件：點日期 → 對話框預帶起日
+await CalDay(day20).ClickAsync();
+var calDlg = Dialog();
+await calDlg.Locator("fluent-button").First.WaitForAsync();
+Check("點日期開啟新增對話框", (await calDlg.InnerTextAsync()).Contains("新增事件"));
+Check("起日預帶點選的日期", await Field("日期", calDlg).InputValueAsync() == BaseRoc(day20), await Field("日期", calDlg).InputValueAsync());
+await Button("儲存(Y)", calDlg).ClickAsync();
+Check("未填標題顯示欄位訊息", await Eventually(() => calDlg.GetByText("請輸入標題").IsVisibleAsync()));
+await Field("標題", calDlg).FillAsync("E2E 會議");
+await SelectOption("類別", "會議", calDlg);
+// 在儲存按鈕上按 Enter 只新增一筆
+await calDlg.Locator("fluent-button[data-base-primary]").FocusAsync();
+await page.Keyboard.PressAsync("Enter");
+Check("新增成功訊息", await ToastHas("已新增"));
+await calDlg.WaitForAsync(new() { State = WaitForSelectorState.Detached });
+Check("CMSData 新增 1 筆 (Enter 不重複新增)", await Eventually(async () => { await Task.CompletedTask; return CalCount() == 1; }), CalCount().ToString());
+Check("CMSData：類別 SX02 = 1、起日 DA01、迄日空白",
+    CalValue("E2E 會議", "SX02") == "1" && CalValue("E2E 會議", "DA01") == $"{day20:yyyy-MM-dd}" && CalValue("E2E 會議", "DA02") is null);
+Check("事件顯示在該日期格", await Eventually(async () => (await CalDay(day20).InnerTextAsync()).Contains("E2E 會議")));
+Check("事件色塊為會議顏色", (await CalDay(day20).Locator(".base-calendar-event").GetAttributeAsync("style") ?? "").Contains("#2f6fb5"));
+
+// 新增多日事件
+await CalDay(day22).ClickAsync();
+calDlg = Dialog();
+await Field("標題", calDlg).FillAsync("E2E 訓練");
+await SelectOption("類別", "活動", calDlg);
+var endInput = Cell("日期", calDlg).Locator("input").Nth(1);
+await endInput.FillAsync(BaseRoc(day24));
+await endInput.PressAsync("Tab");
+await Button("儲存(Y)", calDlg).ClickAsync();
+await calDlg.WaitForAsync(new() { State = WaitForSelectorState.Detached });
+Check("CMSData：多日事件迄日 DA02", await Eventually(async () => { await Task.CompletedTask; return CalValue("E2E 訓練", "DA02") == $"{day24:yyyy-MM-dd}"; }),
+    CalValue("E2E 訓練", "DA02") ?? "null");
+Check("多日事件在起訖每一天都顯示", await Eventually(async () =>
+    (await CalDay(day22).InnerTextAsync()).Contains("E2E 訓練")
+    && (await CalDay(day22.AddDays(1)).InnerTextAsync()).Contains("E2E 訓練")
+    && (await CalDay(day24).InnerTextAsync()).Contains("E2E 訓練")
+    && !(await CalDay(day24.AddDays(1)).InnerTextAsync()).Contains("E2E 訓練")));
+await page.ScreenshotAsync(new() { Path = Path.Combine(shotDir, "calendar.png"), FullPage = true });
+
+// 點事件修改 (不會觸發點日期的新增)
+await CalDay(day20).Locator(".base-calendar-event", new() { HasText = "E2E 會議" }).ClickAsync();
+calDlg = Dialog();
+await calDlg.Locator("fluent-button").First.WaitForAsync();
+Check("點事件開啟修改對話框", (await calDlg.InnerTextAsync()).Contains("修改事件"));
+Check("修改對話框帶入原標題", await Eventually(async () => await Field("標題", calDlg).InputValueAsync() == "E2E 會議"));
+await Field("標題", calDlg).FillAsync("E2E 會議改");
+await Button("儲存(Y)", calDlg).ClickAsync();
+Check("修改成功訊息", await ToastHas("已更新"));
+await calDlg.WaitForAsync(new() { State = WaitForSelectorState.Detached });
+Check("修改後仍為 2 筆、標題已更新、修改時間有值", await Eventually(async () =>
+{
+    await Task.CompletedTask;
+    return CalCount() == 2 && CalValue("E2E 會議改", "ModifiedDate") is not null;
+}), CalCount().ToString());
+Check("月曆顯示新標題", await Eventually(async () => (await CalDay(day20).InnerTextAsync()).Contains("E2E 會議改")));
+
+// 本月事件清單：刪除
+var calGrid = page.Locator("table.base-grid");
+Check("本月事件清單 2 筆", await Eventually(async () => await Count() == "2"), await Count());
+await Button("刪除", calGrid.Locator("tr", new() { HasText = "E2E 訓練" })).ClickAsync();
+var calConfirm = Dialog();
+await calConfirm.Locator("fluent-button").First.WaitForAsync();
+await Button("刪除", calConfirm).ClickAsync();
+Check("刪除後 CMSData 1 筆", await Eventually(async () => { await Task.CompletedTask; return CalCount() == 1; }), CalCount().ToString());
+Check("刪除後月曆不再顯示", await Eventually(async () => !(await CalDay(day22.AddDays(1)).InnerTextAsync()).Contains("E2E 訓練")));
+
+// 換月
+await page.Locator(".base-calendar-next").ClickAsync();
+Check("下個月標題正確", await Eventually(async () => await page.Locator(".base-calendar-title").InnerTextAsync() == MonthTitle(thisMonth.AddMonths(1))));
+Check("下個月清單無事件", await Eventually(async () => await Count() == "0"), await Count());
+await page.Locator(".base-calendar-today-button").ClickAsync();
+Check("按今天回到本月", await Eventually(async () => await page.Locator(".base-calendar-title").InnerTextAsync() == MonthTitle(thisMonth)));
+
+// 底層元件展示頁的行事曆區塊
+await page.GotoAsync($"{BaseUrl}/dev/components");
+Check("元件展示頁有行事曆 (42 格、範例事件)", await Eventually(async () =>
+    await page.Locator(".base-calendar-day").CountAsync() == 42
+    && (await page.Locator(".base-calendar").InnerTextAsync()).Contains("教育訓練")));
+
+
+Console.WriteLine("[9] 選單與登出");
 await page.GetByRole(AriaRole.Link, new() { Name = "首頁" }).ClickAsync();
 await page.WaitForURLAsync($"{BaseUrl}/");
 Check("首頁顯示登入資訊", await Eventually(async () => (await page.Locator(".sys-main").InnerTextAsync()).Contains("系統管理員")));
