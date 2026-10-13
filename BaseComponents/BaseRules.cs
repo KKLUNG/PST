@@ -150,6 +150,50 @@ namespace BaseComponents
     }
 
     /// <summary>
+    /// 欄位開發資訊規則 (BaseField 顯示資料庫欄位使用)
+    /// </summary>
+    public static class BaseFieldInfoRules
+    {
+        /// <summary>未對應資料庫時顯示的文字</summary>
+        public const string NotMapped = "未對應資料庫";
+
+        /// <summary>
+        /// 取得繫結的屬性：() =&gt; model.Title → (model 的型別, Title 屬性)；不是屬性時回傳 null
+        /// </summary>
+        public static (Type ModelType, System.Reflection.PropertyInfo Property)? GetProperty(System.Linq.Expressions.LambdaExpression expression)
+        {
+            var body = expression.Body is System.Linq.Expressions.UnaryExpression { NodeType: System.Linq.Expressions.ExpressionType.Convert } convert
+                ? convert.Operand
+                : expression.Body;
+            return body is System.Linq.Expressions.MemberExpression { Member: System.Reflection.PropertyInfo property } member
+                ? (member.Expression?.Type ?? property.DeclaringType!, property)
+                : null;
+        }
+
+        /// <summary>同一欄位重複繫結時用來去重的識別字 (型別 + 屬性名稱)</summary>
+        public static string? GetKey(System.Linq.Expressions.LambdaExpression expression) =>
+            GetProperty(expression) is { } p ? $"{p.ModelType.FullName}.{p.Property.Name}" : null;
+
+        /// <summary>
+        /// 顯示文字：同一資料表合併，例如「CMSData：DA01、DA02」；不同資料表以「；」分隔；全部未對應時顯示「未對應資料庫」
+        /// </summary>
+        public static string Format(IEnumerable<BaseDbColumnInfo?> columns)
+        {
+            var list = columns.ToList();
+            var groups = list
+                .OfType<BaseDbColumnInfo>()
+                .GroupBy(c => c.Table)
+                .Select(g => $"{g.Key}：{string.Join("、", g.Select(c => c.Column).Distinct())}")
+                .ToList();
+            if (list.Any(c => c is null))
+            {
+                groups.Add(NotMapped);
+            }
+            return string.Join("；", groups);
+        }
+    }
+
+    /// <summary>
     /// 行事曆規則 (BaseCalendar 使用)
     /// </summary>
     public static class BaseCalendarRules

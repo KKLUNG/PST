@@ -1,4 +1,5 @@
 @inherits LayoutComponentBase
+@inject IBaseFieldInfoProvider DevInfo
 
 <BaseProviders />
 
@@ -24,6 +25,11 @@
 <div class="sys-breadcrumb">
     <span class="crumb-arrow">&#9658;</span>
     <SectionOutlet SectionName="breadcrumb" />
+    @* 開發資訊：admin 登入時顯示目前畫面的程式檔名 *@
+    @if (showDevInfo && PageType is { } pageType)
+    {
+        <span class="sys-page-file">@DevInfo.DescribeComponent(pageType)</span>
+    }
 </div>
 
 <div class="sys-body">
@@ -43,3 +49,15 @@
     <a href="" class="reload">重新載入</a>
     <a class="dismiss">✕</a>
 </div>
+
+@code {
+    private bool showDevInfo;
+
+    // 目前頁面的元件型別 (路由元件 AuthorizeRouteView 繼承自 RouteView)
+    private Type? PageType => (Body?.Target as RouteView)?.RouteData.PageType;
+
+    protected override async Task OnInitializedAsync()
+    {
+        showDevInfo = await DevInfo.IsEnabledAsync();
+    }
+}

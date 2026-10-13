@@ -13,17 +13,10 @@ namespace BlazorUserManagement.Models
         /// <summary>CMSData 中的畫面名稱</summary>
         public const string CmsPageName = "CalendarEvents";
 
-        /// <summary>類別參數群組 (Parameters.SetItem)</summary>
-        public const string CategorySetItem = "CAL_TYPE";
-
         [Required(ErrorMessage = "請輸入標題")]
         [StringLength(50, ErrorMessage = "標題最多 50 個字元")]
         [CmsColumn("SX01")]
         public string? Title { get; set; }
-
-        [Required(ErrorMessage = "請選擇類別")]
-        [CmsColumn("SX02")]
-        public string? Category { get; set; }
 
         [Required(ErrorMessage = "請選擇起日")]
         [CmsColumn("DA01")]
@@ -37,22 +30,15 @@ namespace BlazorUserManagement.Models
         [CmsColumn("SH01")]
         public string? Remark { get; set; }
 
-        /// <summary>各類別在行事曆上的顏色 (CAL_TYPE：1 會議、2 休假、3 活動、4 其他)</summary>
-        public static string CategoryColor(string? category) => category switch
-        {
-            "1" => "#2f6fb5",
-            "2" => "#c0392b",
-            "3" => "#e08e0b",
-            _ => "#6fae3f",
-        };
-
-        /// <summary>轉成行事曆元件顯示的事件 (Key 為 CMSData 主鍵)</summary>
+        /// <summary>
+        /// 轉成行事曆元件顯示的事件 (Key 為 CMSData 主鍵)
+        /// 顏色使用元件預設；需要分類上色時由各系統自行指定 Color
+        /// </summary>
         public BaseCalendarEvent ToCalendarEvent(Guid pkey) => new(
             pkey,
             Title ?? string.Empty,
             StartDate ?? DateTime.MinValue,
             EndDate,
-            CategoryColor(Category),
-            string.IsNullOrWhiteSpace(Remark) ? Title : $"{Title}\n{Remark}");
+            Tooltip: string.IsNullOrWhiteSpace(Remark) ? Title : $"{Title}\n{Remark}");
     }
 }

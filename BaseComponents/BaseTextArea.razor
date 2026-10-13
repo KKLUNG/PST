@@ -22,6 +22,9 @@
 </div>
 
 @code {
+    // 所在的 BaseField (登記繫結的屬性，供開發資訊顯示資料庫欄位)
+    [CascadingParameter] private BaseField? Field { get; set; }
+
     [CascadingParameter] private EditContext? EditContext { get; set; }
 
     [Parameter] public string? Value { get; set; }
@@ -48,4 +51,6 @@
     private bool ShowValidation => EditContext is not null && ValueExpression is not null;
 
     private string WidthStyle => $"--base-input-width: {Width}";
+
+    protected override void OnParametersSet() => Field?.Register(ValueExpression);
 }

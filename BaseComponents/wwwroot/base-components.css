@@ -55,6 +55,34 @@
     margin-left: 2px;
 }
 
+/* 開發資訊 (admin 等啟用者才會出現)：欄位對應的資料庫欄位、程式檔名 */
+.base-field-label:has(.base-field-dbinfo) {
+    flex-wrap: wrap;
+    align-content: center;
+}
+
+.base-field-dbinfo {
+    /* 獨占一行，且不把標籤欄撐寬 (寬度跟著標籤欄，過長時換行) */
+    flex-basis: 100%;
+    contain: inline-size;
+    white-space: normal;
+    margin-top: 1px;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 11px;
+    font-weight: normal;
+    color: #8a8a8a;
+    overflow-wrap: anywhere;
+    line-break: strict;
+}
+
+.base-dev-file {
+    margin-top: 4px;
+    text-align: right;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 11px;
+    color: #8a8a8a;
+}
+
 /* ========== 輸入元件 ========== */
 .base-input-wrap {
     display: inline-flex;

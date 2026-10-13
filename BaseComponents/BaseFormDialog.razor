@@ -3,6 +3,7 @@
     在自訂的對話框元件 (實作 IDialogContentComponent) 中使用，以 BaseDialogService.ShowFormAsync 開啟
     - OnSave：驗證通過後呼叫，回傳 true 時關閉對話框
     - 鍵盤操作：欄位中按 Enter 跳到下一個欄位，最後一個欄位按 Enter 移到儲存按鈕
+    - 開發資訊：目前使用者啟用時 (見 IBaseFieldInfoProvider)，按鈕下方顯示對話框的程式檔名
     用法 (UserEditDialog.razor)：
     <BaseFormDialog Model="model" OnSave="SaveAsync">
         <BaseField Label="帳號" Required="true"><BaseTextBox @bind-Value="model.Username" /></BaseField>
@@ -18,9 +19,15 @@
                     ButtonType="ButtonType.Submit" Disabled="@saving" />
         <BaseButton Text="取消" Icon="BaseIcon.Cancel" OnClick="CancelAsync" Disabled="@saving" />
     </div>
+    @if (componentFile is not null)
+    {
+        <div class="base-dev-file">@componentFile</div>
+    }
 </EditForm>
 
 @code {
+    [Inject] private IServiceProvider Services { get; set; } = default!;
+
     [CascadingParameter] private FluentDialog? Dialog { get; set; }
 
     /// <summary>表單資料模型 (含 DataAnnotations 驗證屬性)</summary>
@@ -38,6 +45,18 @@
     [Parameter] public string SaveText { get; set; } = "儲存";
 
     private bool saving;
+
+    // 開發資訊：對話框的程式檔名 (目前使用者未啟用時為 null)
+    private string? componentFile;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var provider = Services.GetService<IBaseFieldInfoProvider>();
+        if (provider is not null && Dialog?.Instance?.ContentType is { } type && await provider.IsEnabledAsync())
+        {
+            componentFile = provider.DescribeComponent(type);
+        }
+    }
 
     private async Task SaveAsync()
     {

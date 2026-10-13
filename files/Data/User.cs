@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using BaseComponents;
 
 namespace BlazorUserManagement.Data
 {
@@ -109,19 +110,24 @@ namespace BlazorUserManagement.Data
     {
         [Required(ErrorMessage = "使用者名稱不可為空")]
         [StringLength(50, MinimumLength = 3, ErrorMessage = "使用者名稱長度必須介於3-50個字元")]
+        [BaseDbColumn("Users", "Username")]
         public string Username { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "電子郵件不可為空")]
         [EmailAddress(ErrorMessage = "電子郵件格式不正確")]
+        [BaseDbColumn("Users", "Email")]
         public string Email { get; set; } = string.Empty;
 
         [StringLength(100)]
+        [BaseDbColumn("Users", "FullName")]
         public string? FullName { get; set; }
 
+        [BaseDbColumn("Users", "IsActive")]
         public bool IsActive { get; set; } = true;
 
         // 新增使用者時必須設定密碼，編輯時可選 (如果要變更密碼)
         [StringLength(100, MinimumLength = 6, ErrorMessage = "密碼長度必須至少6個字元")]
+        [BaseDbColumn("Users", "PasswordHash")]
         public string? Password { get; set; }
     }
 
@@ -130,13 +136,19 @@ namespace BlazorUserManagement.Data
     /// </summary>
     public class UserQuery
     {
+        [BaseDbColumn("Users", "Username")]
         public string? Username { get; set; }
+
+        [BaseDbColumn("Users", "Email")]
         public string? Email { get; set; }
+
+        [BaseDbColumn("Users", "FullName")]
         public string? FullName { get; set; }
 
         /// <summary>
         /// 狀態：null = 全部、true = 啟用、false = 停用
         /// </summary>
+        [BaseDbColumn("Users", "IsActive")]
         public bool? IsActive { get; set; }
     }
 }

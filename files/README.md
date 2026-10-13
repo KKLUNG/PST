@@ -35,7 +35,7 @@ sqlcmd -S 伺服器名稱 -U 帳號 -P 密碼 -f 65001 -i Data\CreateDatabase.sq
 
 > ⚠️ 若伺服器上已有名為 `BlazorUserManagement` 的資料庫，腳本會**先刪除再重建**。
 
-再執行 `Data/CreateCommonTables.sql` 建立共用資料表（參數檔 `Parameters`、地址 `AddressAreas`、測試資料暫存表 `CMSData`，含範例資料；行事曆類別為參數群組 `CAL_TYPE`）：
+再執行 `Data/CreateCommonTables.sql` 建立共用資料表（參數檔 `Parameters`、地址 `AddressAreas`、測試資料暫存表 `CMSData`，含範例資料）：
 
 ```powershell
 sqlcmd -S 伺服器名稱 -U 帳號 -P 密碼 -d BlazorUserManagement -f 65001 -i Data\CreateCommonTables.sql
@@ -93,7 +93,7 @@ PST/
    │     ├─ Home.razor           首頁
    │     └─ Error.razor          錯誤頁
    ├─ Data/                      實體、DbContext、CreateDatabase.sql、CreateCommonTables.sql（參數檔、地址、CMSData）、Cms/（CMSData 存取）
-   ├─ Services/                  AuthService（登入驗證）、UserService（使用者 CRUD）、CommonDataService（參數檔、地址資料，供底層元件使用）
+   ├─ Services/                  AuthService（登入驗證）、UserService（使用者 CRUD）、CommonDataService（參數檔、地址資料，供底層元件使用）、DevInfoService（admin 開發資訊）
    ├─ wwwroot/app.css            版面樣式（元件樣式在 BaseComponents）
    ├─ Models/                    ShipmentForm（寄件登記）、ComponentDemoForm（元件展示）、CalendarEventForm（行事曆事件）
    ├─ wwwroot/templates/         匯入範本檔（users-sample.csv、shipments-sample.csv）
@@ -161,6 +161,19 @@ PST/
 
 3. 在 `tests/BlazorUserManagement.Tests/CmsTests.cs` 的 `CmsFormMappingTests` 加上對應檢查。
    欄位名稱打錯、同一欄位對應兩個屬性、日期欄位對應到非日期屬性時，測試會失敗。
+
+## 開發資訊（admin 帳號）
+
+以 **admin** 帳號登入時，畫面會自動顯示開發用的對照資訊，一般使用者看不到：
+
+| 位置 | 顯示內容 | 範例 |
+|------|----------|------|
+| 欄位標籤下方 | 該欄位存在資料庫的哪個欄位 | `CMSData：SX01`、`Users：Username`、`CMSData：DA01、DA02` |
+| 麵包屑右側 | 目前畫面的程式檔名 | `Components/Pages/Demo/CalendarDemo.razor` |
+| 對話框按鈕下方 | 對話框的程式檔名 | `Components/Pages/Demo/CalendarEventDialog.razor` |
+
+- 欄位對應依序判斷：表單屬性的 `[CmsColumn]`（CMSData）→ `[BaseDbColumn]`（例如 `UserQuery`、`UserCreateEditRequest`）→ EF 資料表實體；都沒有時顯示「未對應資料庫」。
+- 要改由其他帳號或角色判斷，修改 `Services/DevInfoService.cs` 的 `IsEnabledAsync`。
 
 ## 自訂
 

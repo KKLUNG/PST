@@ -11,9 +11,6 @@
         <BaseField Label="標題" Required="true" ColSpan="2">
             <BaseTextBox @bind-Value="model.Title" MaxLength="50" AutoNext="false" Width="100%" />
         </BaseField>
-        <BaseField Label="類別" Required="true" ColSpan="2">
-            <BaseParameterSelect @bind-Value="model.Category" SetItem="@CalendarEventForm.CategorySetItem" />
-        </BaseField>
         <BaseField Label="日期" Required="true" ColSpan="2">
             <BaseDateRange @bind-StartValue="model.StartDate" @bind-EndValue="model.EndDate" Roc="true"
                            EndPlaceholder="迄日（單日免填）" />

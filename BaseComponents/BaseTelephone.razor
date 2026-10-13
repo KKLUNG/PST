@@ -32,6 +32,9 @@
 </div>
 
 @code {
+    // 所在的 BaseField (登記繫結的屬性，供開發資訊顯示資料庫欄位)
+    [CascadingParameter] private BaseField? Field { get; set; }
+
     // 區碼長度不固定 (2-4 碼)，不自動跳欄；號碼滿 8 碼時跳到分機
     private static readonly Dictionary<string, object> DigitsOnly = new() { ["data-digits-only"] = "true" };
     private static readonly Dictionary<string, object> DigitsAutoNext = new() { ["data-digits-only"] = "true", ["data-auto-next"] = "true" };
@@ -60,6 +63,7 @@
 
     protected override void OnParametersSet()
     {
+        Field?.Register(ValueExpression);
         // 外部設定新值時拆成區碼、號碼、分機
         if (Value != lastValue)
         {

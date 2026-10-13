@@ -21,6 +21,9 @@
 </div>
 
 @code {
+    // 所在的 BaseField (登記繫結的屬性，供開發資訊顯示資料庫欄位)
+    [CascadingParameter] private BaseField? Field { get; set; }
+
     /// <summary>西元年 (yyyy/MM/dd)</summary>
     private static readonly CultureInfo AdCulture = CreateAdCulture();
 
@@ -72,4 +75,6 @@
         culture.DateTimeFormat.ShortDatePattern = "yyyy/MM/dd";
         return culture;
     }
+
+    protected override void OnParametersSet() => Field?.Register(ValueExpression);
 }

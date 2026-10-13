@@ -14,7 +14,8 @@ public class CalendarEventFormTests
     {
         var map = CmsMapper.GetMap<CalendarEventForm>();
 
-        Assert.Equal(5, map.Count);   // SX01-SX02、DA01-DA02、SH01
+        Assert.Equal(4, map.Count);   // SX01、DA01-DA02、SH01
+        Assert.Contains(map, f => f.Property.Name == nameof(CalendarEventForm.Title) && f.ColumnName == "SX01");
         Assert.Contains(map, f => f.Property.Name == nameof(CalendarEventForm.StartDate) && f.ColumnName == "DA01");
         Assert.Contains(map, f => f.Property.Name == nameof(CalendarEventForm.EndDate) && f.ColumnName == "DA02");
     }
@@ -24,7 +25,7 @@ public class CalendarEventFormTests
     {
         var form = new CalendarEventForm
         {
-            Title = "教育訓練", Category = "3",
+            Title = "教育訓練",
             StartDate = new DateTime(2026, 10, 8), EndDate = new DateTime(2026, 10, 9), Remark = "地點：3 樓會議室",
         };
         var entity = new CmsData();
@@ -39,13 +40,10 @@ public class CalendarEventFormTests
     }
 
     [Fact]
-    public void 轉成行事曆事件_顏色依類別_說明含備註()
+    public void 轉成行事曆事件_使用預設顏色_說明含備註()
     {
         var pkey = Guid.NewGuid();
-        var form = new CalendarEventForm
-        {
-            Title = "休假", Category = "2", StartDate = new DateTime(2026, 10, 8), Remark = "特休",
-        };
+        var form = new CalendarEventForm { Title = "休假", StartDate = new DateTime(2026, 10, 8), Remark = "特休" };
 
         var e = form.ToCalendarEvent(pkey);
 
@@ -53,21 +51,12 @@ public class CalendarEventFormTests
         Assert.Equal("休假", e.Title);
         Assert.Equal(new DateTime(2026, 10, 8), e.Start);
         Assert.Null(e.End);
-        Assert.Equal(CalendarEventForm.CategoryColor("2"), e.Color);
+        Assert.Null(e.Color);
         Assert.Equal("休假\n特休", e.Tooltip);
     }
 
     [Fact]
-    public void 各類別顏色不同_未知類別用預設色()
-    {
-        var colors = new[] { "1", "2", "3", "4" }.Select(CalendarEventForm.CategoryColor).ToList();
-
-        Assert.Equal(4, colors.Distinct().Count());
-        Assert.Equal(CalendarEventForm.CategoryColor("4"), CalendarEventForm.CategoryColor(null));
-    }
-
-    [Fact]
-    public void 標題_類別_起日必填()
+    public void 標題_起日必填()
     {
         var form = new CalendarEventForm();
         var results = new List<ValidationResult>();
@@ -76,7 +65,6 @@ public class CalendarEventFormTests
 
         Assert.False(ok);
         Assert.Contains(results, r => r.ErrorMessage == "請輸入標題");
-        Assert.Contains(results, r => r.ErrorMessage == "請選擇類別");
         Assert.Contains(results, r => r.ErrorMessage == "請選擇起日");
     }
 }

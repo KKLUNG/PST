@@ -34,6 +34,8 @@ builder.Services.AddMemoryCache();
 builder.Services.AddScoped<CommonDataService>();
 builder.Services.AddScoped<IBaseParameterProvider>(sp => sp.GetRequiredService<CommonDataService>());
 builder.Services.AddScoped<IBaseAddressProvider>(sp => sp.GetRequiredService<CommonDataService>());
+// 開發資訊：admin 登入時顯示欄位對應的資料庫欄位與程式檔名
+builder.Services.AddScoped<IBaseFieldInfoProvider, DevInfoService>();
 
 // 測試資料暫存表 CMSData (各畫面以 PageName 區分，欄位對應見 Data/Cms/CmsMapper.cs)
 builder.Services.AddSingleton(TimeProvider.System);

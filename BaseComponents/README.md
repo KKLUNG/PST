@@ -139,6 +139,24 @@ builder.Services.AddScoped<IBaseParameterProvider>(sp => sp.GetRequiredService<C
 builder.Services.AddScoped<IBaseAddressProvider>(sp => sp.GetRequiredService<CommonDataService>());
 ```
 
+### 開發資訊（選用）：顯示資料庫欄位與程式檔名
+
+系統註冊 `IBaseFieldInfoProvider` 後，**啟用的使用者**（範例系統為 admin 帳號）在畫面上會自動看到：
+
+- 每個 `BaseField` 標籤下方：內部輸入元件繫結的資料庫欄位，例如 `CMSData：SX01`、`Users：Username`、起訖 `CMSData：DA01、DA02`；沒有對應時顯示「未對應資料庫」。
+- `BaseFormDialog` 按鈕下方：對話框的程式檔名。
+
+頁面**不需另外設定**：各 Base 輸入元件會自動向所在的 `BaseField` 登記繫結的屬性（`@bind-Value` 產生的 `ValueExpression`）。
+
+| 方法 | 說明 |
+|------|------|
+| `IsEnabledAsync()` | 目前使用者是否顯示開發資訊 |
+| `DescribeColumn(expression)` | 繫結的屬性 → `BaseDbColumnInfo(Table, Column)`；未對應回傳 null |
+| `DescribeComponent(type)` | 元件型別 → 程式檔名 |
+
+不是資料表實體的類別（編輯用、查詢條件）以 `[BaseDbColumn("Users", "Username")]` 標註對應欄位。
+範例實作見 `files/Services/DevInfoService.cs`（依序判斷 `[CmsColumn]`、`[BaseDbColumn]`、EF 資料表實體）。未註冊時不顯示任何開發資訊。
+
 ### 版面與複合元件
 
 | 元件 | 用途 |
@@ -311,12 +329,14 @@ builder.Services.AddScoped<IBaseAddressProvider>(sp => sp.GetRequiredService<Com
 2. 只開放各系統真正需要調整的參數，且參數型別使用本庫自己的型別，不要讓 Fluent UI 的型別出現在頁面上。
 3. 需要 `@bind-Value` 時提供 `Value`、`ValueChanged`、`ValueExpression` 三個參數；
    並參考既有元件，在 `EditContext` 存在時加上 `<FluentValidationMessage For="@ValueExpression" />`。
-4. 樣式加在 `wwwroot/base-components.css`，類別名稱以 `base-` 開頭。
-5. 在「底層元件展示」頁加上示範，並在本文件的元件一覽補上說明。
+4. 輸入元件加上 `[CascadingParameter] private BaseField? Field { get; set; }`，並在 `OnParametersSet` 呼叫 `Field?.Register(ValueExpression)`，
+   開發資訊才會顯示這個欄位對應的資料庫欄位。
+5. 樣式加在 `wwwroot/base-components.css`，類別名稱以 `base-` 開頭。
+6. 在「底層元件展示」頁加上示範，並在本文件的元件一覽補上說明。
 
 ## 測試
 
-規則類別（`BaseNumberFormat`、`BaseDateFormat`、`BaseDateRangeRules`、`BaseCalendarRules`、`BasePhoneFormat`、`BaseUploadRules`、`BaseAccessKeys`）
+規則類別（`BaseNumberFormat`、`BaseDateFormat`、`BaseDateRangeRules`、`BaseCalendarRules`、`BaseFieldInfoRules`、`BasePhoneFormat`、`BaseUploadRules`、`BaseAccessKeys`）
 與各元件都有單元測試，位於 `tests/BaseComponents.Tests`：
 
 ```powershell

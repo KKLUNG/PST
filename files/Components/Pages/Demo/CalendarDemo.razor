@@ -5,7 +5,6 @@
 @inject CmsDataService CmsData
 @inject BaseDialogService Dialog
 @inject BaseNotifier Notifier
-@inject IBaseParameterProvider ParameterProvider
 
 @*
     範例畫面：行事曆
@@ -18,26 +17,16 @@
 
 <div class="msg msg-info">此為範例畫面，事件存放在測試資料暫存表 CMSData（PageName = @CalendarEventForm.CmsPageName）。點日期新增事件，點事件修改。</div>
 
-<div class="calendar-legend">
-    @foreach (var option in categories)
-    {
-        <span class="calendar-legend-item">
-            <span class="calendar-legend-color" style="background: @CalendarEventForm.CategoryColor(option.Value)"></span>@option.Text
-        </span>
-    }
-</div>
-
 <BaseCalendar @bind-Month="month" @bind-SelectedDate="selectedDate" Events="events"
               OnDateClick="AddAsync" OnEventClick="EditAsync" />
 
 <div class="section-title">本月事件</div>
-<BaseDataGrid Items="MonthRecords" Loading="loading" ColumnWidths="200px 90px 1fr 210px" EmptyText="本月沒有事件">
+<BaseDataGrid Items="MonthRecords" Loading="loading" ColumnWidths="200px 1fr 210px" EmptyText="本月沒有事件">
     <ToolBarContent>
         <BaseButton Text="新增" Kind="BaseButtonKind.Primary" Icon="BaseIcon.Add" OnClick="() => AddAsync(selectedDate ?? DateTime.Today)" />
     </ToolBarContent>
     <Columns>
         <TemplateColumn Title="日期" Context="r">@DateText(r.Model)</TemplateColumn>
-        <TemplateColumn Title="類別" Context="r">@CategoryText(r.Model.Category)</TemplateColumn>
         <PropertyColumn Property="r => r.Model.Title" Title="標題" />
         <TemplateColumn Title="操作" Align="Align.Center" Context="r">
             <BaseButton Text="編輯" AccessKey="" Icon="BaseIcon.Edit" OnClick="() => EditRecordAsync(r.PKey)" />
@@ -51,7 +40,6 @@
     private DateTime? selectedDate;
     private List<CmsRecord<CalendarEventForm>> records = new();
     private IReadOnlyList<BaseCalendarEvent> events = [];
-    private IReadOnlyList<BaseOption<string>> categories = [];
     private bool loading;
 
     /// <summary>與目前月份有交集的事件 (含跨月的多日事件)</summary>
@@ -70,11 +58,7 @@
         }
     }
 
-    protected override async Task OnInitializedAsync()
-    {
-        categories = await ParameterProvider.GetOptionsAsync(CalendarEventForm.CategorySetItem);
-        await LoadAsync();
-    }
+    protected override Task OnInitializedAsync() => LoadAsync();
 
     private async Task LoadAsync()
     {
@@ -131,7 +115,4 @@
         form.EndDate is { } end && end.Date != form.StartDate?.Date
             ? $"{BaseDateFormat.ToRoc(form.StartDate)} ～ {BaseDateFormat.ToRoc(end)}"
             : BaseDateFormat.ToRoc(form.StartDate);
-
-    private string CategoryText(string? code) =>
-        categories.FirstOrDefault(x => x.Value == code)?.Text ?? code ?? string.Empty;
 }

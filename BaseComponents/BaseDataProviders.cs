@@ -55,6 +55,43 @@ namespace BaseComponents
     }
 
     /// <summary>
+    /// 開發資訊來源 (供 BaseField、BaseFormDialog 使用)：特定使用者 (例如 admin) 在畫面上看到欄位對應的資料庫欄位與程式檔名
+    /// 底層元件不認識資料庫，由各系統實作此介面並註冊到 DI；未註冊時不顯示任何開發資訊
+    /// </summary>
+    public interface IBaseFieldInfoProvider
+    {
+        /// <summary>目前使用者是否顯示開發資訊</summary>
+        Task<bool> IsEnabledAsync();
+
+        /// <summary>
+        /// 欄位繫結的屬性 (例如 () =&gt; model.Title) 對應的資料庫欄位；未對應資料庫時回傳 null
+        /// </summary>
+        BaseDbColumnInfo? DescribeColumn(System.Linq.Expressions.LambdaExpression valueExpression);
+
+        /// <summary>元件 (頁面、對話框) 的程式檔名，例如 Components/Pages/Demo/CalendarDemo.razor</summary>
+        string? DescribeComponent(Type componentType);
+    }
+
+    /// <summary>
+    /// 資料庫欄位
+    /// </summary>
+    /// <param name="Table">資料表</param>
+    /// <param name="Column">欄位</param>
+    public record BaseDbColumnInfo(string Table, string Column);
+
+    /// <summary>
+    /// 標註屬性對應的資料庫欄位 (給不是資料表實體的表單、查詢條件類別使用，供 admin 顯示欄位對照)
+    /// 用法：[BaseDbColumn("Users", "Username")] public string? Username { get; set; }
+    /// </summary>
+    [AttributeUsage(AttributeTargets.Property)]
+    public sealed class BaseDbColumnAttribute(string table, string column) : Attribute
+    {
+        public string Table { get; } = table;
+
+        public string Column { get; } = column;
+    }
+
+    /// <summary>
     /// 行事曆事件 (BaseCalendar 顯示用)
     /// </summary>
     /// <param name="Key">識別值，點事件時用來找回原資料 (例如資料表主鍵)</param>

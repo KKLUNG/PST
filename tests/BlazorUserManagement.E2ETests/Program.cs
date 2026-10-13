@@ -38,6 +38,9 @@ ILocator Cell(string label, ILocator? scope = null) =>
     (scope ?? page.Locator("body")).Locator($"xpath=.//div[contains(@class,'base-field-label')][starts-with(normalize-space(.),'{label}')]/following-sibling::div[1]").First;
 // 文字方框內的 input (CSS 選擇器可穿透 Fluent 元件的 Shadow DOM)
 ILocator Field(string label, ILocator? scope = null) => Cell(label, scope).Locator("input").First;
+// 欄位標籤下方的開發資訊 (admin 才會顯示資料庫欄位)
+ILocator DbInfo(string label, ILocator? scope = null) =>
+    (scope ?? page.Locator("body")).Locator($"xpath=.//div[contains(@class,'base-field-label')][starts-with(normalize-space(.),'{label}')]").First.Locator(".base-field-dbinfo");
 ILocator Button(string name, ILocator? scope = null) =>
     (scope ?? page.Locator("body")).GetByRole(AriaRole.Button, new() { Name = name });
 ILocator Dialog() => page.Locator("fluent-dialog").Last;
@@ -93,6 +96,8 @@ Check("清單顯示 3 筆", await Count() == "3", await Count());
 Check("頁首顯示登入者", (await page.Locator(".sys-user-name").InnerTextAsync()).Contains("admin - 系統管理員"));
 
 Console.WriteLine("[2] 查詢");
+Check("admin：查詢欄位顯示資料庫欄位 Users：Username", await Eventually(async () => await DbInfo("帳號").InnerTextAsync() == "Users：Username"));
+Check("admin：麵包屑顯示程式檔名", await Eventually(async () => await page.Locator(".sys-page-file").InnerTextAsync() == "Components/Pages/Users/UserList.razor"));
 await Field("姓名").FillAsync("李");
 await Button("查詢(Y)").ClickAsync();
 await WaitCount("1");
@@ -547,8 +552,8 @@ await page.WaitForURLAsync($"{BaseUrl}/demo/calendar");
 await page.Locator(".base-calendar-title").WaitForAsync();
 Check("選單進入行事曆，標題為本月民國年", await Eventually(async () => await page.Locator(".base-calendar-title").InnerTextAsync() == MonthTitle(thisMonth)),
     await page.Locator(".base-calendar-title").InnerTextAsync());
-Check("月曆 42 格、類別圖例 4 項", await page.Locator(".base-calendar-day").CountAsync() == 42
-    && await Eventually(async () => await page.Locator(".calendar-legend-item").CountAsync() == 4));
+Check("月曆 42 格", await page.Locator(".base-calendar-day").CountAsync() == 42);
+Check("admin：麵包屑顯示行事曆程式檔名", await Eventually(async () => await page.Locator(".sys-page-file").InnerTextAsync() == "Components/Pages/Demo/CalendarDemo.razor"));
 
 // 新增單日事件：點日期 → 對話框預帶起日
 await CalDay(day20).ClickAsync();
@@ -556,26 +561,28 @@ var calDlg = Dialog();
 await calDlg.Locator("fluent-button").First.WaitForAsync();
 Check("點日期開啟新增對話框", (await calDlg.InnerTextAsync()).Contains("新增事件"));
 Check("起日預帶點選的日期", await Field("日期", calDlg).InputValueAsync() == BaseRoc(day20), await Field("日期", calDlg).InputValueAsync());
+Check("admin：對話框欄位顯示資料庫欄位 (標題 SX01、日期 DA01、DA02)", await Eventually(async () =>
+    await DbInfo("標題", calDlg).InnerTextAsync() == "CMSData：SX01"
+    && await DbInfo("日期", calDlg).InnerTextAsync() == "CMSData：DA01、DA02"));
+Check("admin：對話框顯示程式檔名", await Eventually(async () =>
+    await calDlg.Locator(".base-dev-file").InnerTextAsync() == "Components/Pages/Demo/CalendarEventDialog.razor"));
 await Button("儲存(Y)", calDlg).ClickAsync();
 Check("未填標題顯示欄位訊息", await Eventually(() => calDlg.GetByText("請輸入標題").IsVisibleAsync()));
 await Field("標題", calDlg).FillAsync("E2E 會議");
-await SelectOption("類別", "會議", calDlg);
 // 在儲存按鈕上按 Enter 只新增一筆
 await calDlg.Locator("fluent-button[data-base-primary]").FocusAsync();
 await page.Keyboard.PressAsync("Enter");
 Check("新增成功訊息", await ToastHas("已新增"));
 await calDlg.WaitForAsync(new() { State = WaitForSelectorState.Detached });
 Check("CMSData 新增 1 筆 (Enter 不重複新增)", await Eventually(async () => { await Task.CompletedTask; return CalCount() == 1; }), CalCount().ToString());
-Check("CMSData：類別 SX02 = 1、起日 DA01、迄日空白",
-    CalValue("E2E 會議", "SX02") == "1" && CalValue("E2E 會議", "DA01") == $"{day20:yyyy-MM-dd}" && CalValue("E2E 會議", "DA02") is null);
+Check("CMSData：起日 DA01、迄日空白",
+    CalValue("E2E 會議", "DA01") == $"{day20:yyyy-MM-dd}" && CalValue("E2E 會議", "DA02") is null);
 Check("事件顯示在該日期格", await Eventually(async () => (await CalDay(day20).InnerTextAsync()).Contains("E2E 會議")));
-Check("事件色塊為會議顏色", (await CalDay(day20).Locator(".base-calendar-event").GetAttributeAsync("style") ?? "").Contains("#2f6fb5"));
 
 // 新增多日事件
 await CalDay(day22).ClickAsync();
 calDlg = Dialog();
 await Field("標題", calDlg).FillAsync("E2E 訓練");
-await SelectOption("類別", "活動", calDlg);
 var endInput = Cell("日期", calDlg).Locator("input").Nth(1);
 await endInput.FillAsync(BaseRoc(day24));
 await endInput.PressAsync("Tab");
@@ -641,6 +648,24 @@ await page.WaitForURLAsync($"{BaseUrl}/Account/Login");
 Check("登出後回到登入頁", page.Url == $"{BaseUrl}/Account/Login");
 await page.GotoAsync($"{BaseUrl}/users");
 Check("登出後無法進入 /users", page.Url.Contains("/Account/Login"), page.Url);
+
+Console.WriteLine("[10] 一般使用者看不到開發資訊");
+await page.Locator("input[autocomplete=username]").FillAsync("user1");
+await page.Locator("input[type=password]").FillAsync("admin123");
+await page.GetByRole(AriaRole.Button, new() { Name = "登入(L)" }).ClickAsync();
+await page.WaitForURLAsync($"{BaseUrl}/users");
+await Field("帳號").WaitForAsync();
+await page.WaitForTimeoutAsync(800);
+Check("user1：查詢欄位不顯示資料庫欄位", await page.Locator(".base-field-dbinfo").CountAsync() == 0);
+Check("user1：麵包屑不顯示程式檔名", await page.Locator(".sys-page-file").CountAsync() == 0);
+await page.GotoAsync($"{BaseUrl}/demo/calendar");
+await CalDay(day20).ClickAsync();
+var userDlg = Dialog();
+await userDlg.Locator("fluent-button").First.WaitForAsync();
+await page.WaitForTimeoutAsync(800);
+Check("user1：對話框不顯示資料庫欄位與程式檔名",
+    await userDlg.Locator(".base-field-dbinfo").CountAsync() == 0 && await userDlg.Locator(".base-dev-file").CountAsync() == 0);
+await Button("取消(N)", userDlg).ClickAsync();
 
 Console.WriteLine($"== 通過 {pass}，失敗 {fail} ==");
 return fail == 0 ? 0 : 1;

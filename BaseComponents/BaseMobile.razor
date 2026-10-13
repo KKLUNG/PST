@@ -23,6 +23,9 @@
 </div>
 
 @code {
+    // 所在的 BaseField (登記繫結的屬性，供開發資訊顯示資料庫欄位)
+    [CascadingParameter] private BaseField? Field { get; set; }
+
     private static readonly Dictionary<string, object> PartAttributes = new()
     {
         ["data-digits-only"] = "true",
@@ -49,6 +52,7 @@
 
     protected override void OnParametersSet()
     {
+        Field?.Register(ValueExpression);
         // 外部設定新值時拆成兩段
         if (Value != lastValue)
         {

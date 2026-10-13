@@ -1,6 +1,8 @@
 @*
     欄位 (標籤 + 內容)，放在 BaseQueryPanel 或 BaseFormDialog 內使用，自動排成表格式版面
     - ColSpan：內容橫跨幾組欄位 (預設 1)
+    - 開發資訊：系統有註冊 IBaseFieldInfoProvider 且目前使用者啟用 (例如 admin) 時，
+      標籤下方自動顯示內部輸入元件對應的資料庫欄位 (例如「CMSData：SX01」)，頁面不需另外設定
     用法：<BaseField Label="帳號" Required="true"><BaseTextBox @bind-Value="model.Username" /></BaseField>
 *@
 <div class="base-field-label">
@@ -9,12 +11,20 @@
     {
         <span class="base-required">*</span>
     }
+    @if (showInfo && expressions.Count > 0)
+    {
+        <span class="base-field-dbinfo">@DbInfoText</span>
+    }
 </div>
 <div class="base-field-content" style="@SpanStyle">
-    @ChildContent
+    <CascadingValue Value="this" IsFixed="true">
+        @ChildContent
+    </CascadingValue>
 </div>
 
 @code {
+    [Inject] private IServiceProvider Services { get; set; } = default!;
+
     [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
 
     /// <summary>是否顯示必填記號 *</summary>
@@ -25,6 +35,37 @@
 
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
+    // 內部輸入元件繫結的屬性 (依登記順序，同一屬性只記一次)
+    private readonly Dictionary<string, System.Linq.Expressions.LambdaExpression> expressions = new();
+    private IBaseFieldInfoProvider? infoProvider;
+    private bool showInfo;
+
     // 一組欄位佔 2 欄 (標籤、內容)，橫跨 n 組時內容佔 2n-1 欄
     private string? SpanStyle => ColSpan > 1 ? $"--base-span: {ColSpan * 2 - 1}" : null;
+
+    private string DbInfoText => BaseFieldInfoRules.Format(expressions.Values.Select(infoProvider!.DescribeColumn));
+
+    protected override async Task OnInitializedAsync()
+    {
+        infoProvider = Services.GetService<IBaseFieldInfoProvider>();
+        showInfo = infoProvider is not null && await infoProvider.IsEnabledAsync();
+    }
+
+    /// <summary>
+    /// 內部輸入元件登記繫結的屬性 (由各 Base 輸入元件在參數設定時呼叫，頁面不需使用)
+    /// </summary>
+    public void Register(System.Linq.Expressions.LambdaExpression? expression)
+    {
+        if (expression is null || BaseFieldInfoRules.GetKey(expression) is not { } key || expressions.ContainsKey(key))
+        {
+            return;
+        }
+
+        expressions[key] = expression;
+        if (showInfo)
+        {
+            // 只有新增欄位時才重繪，避免無限重繪
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
 }

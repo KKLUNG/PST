@@ -34,18 +34,27 @@
 </div>
 
 @code {
+    // 所在的 BaseField (登記繫結的屬性，供開發資訊顯示資料庫欄位；詳細地址由內部的 BaseTextBox 登記)
+    [CascadingParameter] private BaseField? Field { get; set; }
+
     [Parameter] public string? County { get; set; }
 
     [Parameter] public EventCallback<string?> CountyChanged { get; set; }
+
+    [Parameter] public Expression<Func<string?>>? CountyExpression { get; set; }
 
     [Parameter] public string? District { get; set; }
 
     [Parameter] public EventCallback<string?> DistrictChanged { get; set; }
 
+    [Parameter] public Expression<Func<string?>>? DistrictExpression { get; set; }
+
     /// <summary>郵遞區號 (選取鄉鎮市區後自動帶入)</summary>
     [Parameter] public string? ZipCode { get; set; }
 
     [Parameter] public EventCallback<string?> ZipCodeChanged { get; set; }
+
+    [Parameter] public Expression<Func<string?>>? ZipCodeExpression { get; set; }
 
     /// <summary>詳細地址 (路街名、巷、弄、號、樓)</summary>
     [Parameter] public string? Detail { get; set; }
@@ -89,6 +98,9 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        Field?.Register(CountyExpression);
+        Field?.Register(DistrictExpression);
+        Field?.Register(ZipCodeExpression);
         // 縣市變更 (含外部設定初始值) 時重新載入鄉鎮市區
         if (provider is not null && County != loadedCounty)
         {

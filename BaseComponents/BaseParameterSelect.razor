@@ -26,6 +26,9 @@ else
 }
 
 @code {
+    // 所在的 BaseField (登記繫結的屬性，供開發資訊顯示資料庫欄位)
+    [CascadingParameter] private BaseField? Field { get; set; }
+
     [Parameter] public string? Value { get; set; }
 
     [Parameter] public EventCallback<string?> ValueChanged { get; set; }
@@ -64,6 +67,7 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
+        Field?.Register(ValueExpression);
         if (loadedSetItem != SetItem)
         {
             loadedSetItem = SetItem;
