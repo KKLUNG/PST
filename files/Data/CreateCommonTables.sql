@@ -2,8 +2,13 @@
 -- 共用資料表：參數檔、地址 (郵遞區號)、測試資料暫存表 (CMSData)
 -- 供底層元件 BaseParameterSelect、BaseAddress 使用
 -- 可重複執行：資料表不存在才建立，資料不存在才新增 (不會刪除既有資料)
--- 執行方式：sqlcmd -S 伺服器 -d BlazorUserManagement -f 65001 -i Data\CreateCommonTables.sql
+-- 執行方式：
+--   1. 雙擊 Data\建立資料庫.cmd (先執行 CreateDatabase.sql，再執行本腳本)
+--   2. 或以 SQL Server Management Studio 開啟執行；資料庫名稱不是 BlazorUserManagement 時，請先取代本檔的名稱
 -- ============================================
+
+USE BlazorUserManagement;
+GO
 
 -- 1. 參數檔
 --    SetItem：參數群組 (例如 UNIT)；SetType：代碼；SetValue：顯示名稱

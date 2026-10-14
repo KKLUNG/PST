@@ -1,5 +1,5 @@
 // 瀏覽器端對端測試：以 Edge 實際操作 Blazor 互動畫面，並直接查詢資料庫確認結果
-// 由 tests/run-e2e.ps1 執行 (會先重設 LocalDB 測試資料庫並啟動系統)
+// 由 tests/run-e2e.ps1 執行 (會先重設 LocalDB 測試資料庫 BlazorUserManagement_E2E 並啟動系統)
 // 參數：[截圖資料夾]；環境變數 E2E_BASE_URL、E2E_DB 可覆寫網址與連線字串
 using Microsoft.Data.SqlClient;
 using Microsoft.Playwright;
@@ -8,7 +8,7 @@ Console.OutputEncoding = System.Text.Encoding.UTF8;
 
 var BaseUrl = Environment.GetEnvironmentVariable("E2E_BASE_URL") ?? "http://localhost:5199";
 var Db = Environment.GetEnvironmentVariable("E2E_DB")
-    ?? @"Server=(localdb)\MSSQLLocalDB;Database=BlazorUserManagement;Integrated Security=true;TrustServerCertificate=true;";
+    ?? @"Server=(localdb)\MSSQLLocalDB;Database=BlazorUserManagement_E2E;Integrated Security=true;TrustServerCertificate=true;";
 var shotDir = args.Length > 0 ? args[0] : Path.Combine(Path.GetTempPath(), "pst-e2e-shots");
 Directory.CreateDirectory(shotDir);
 int pass = 0, fail = 0;

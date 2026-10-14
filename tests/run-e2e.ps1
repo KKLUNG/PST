@@ -3,13 +3,13 @@
     執行瀏覽器端對端測試 (E2E)
 
 .DESCRIPTION
-    1. 重設 LocalDB 測試資料庫 (執行 CreateDatabase.sql、CreateCommonTables.sql)
+    1. 重設 LocalDB 測試資料庫 BlazorUserManagement_E2E (執行 files/Data/RunAll.ps1 -Reset)
     2. 建置並啟動系統 (連線字串以環境變數指向 LocalDB，不會使用 appsettings.json 的資料庫)
     3. 以 Playwright 操作 Edge 執行所有畫面測試
     4. 關閉系統，回傳結果 (0 = 全部通過)
 
     需求：SQL Server LocalDB、sqlcmd、Microsoft Edge
-    ※ 會刪除並重建 LocalDB 中的 BlazorUserManagement 資料庫 (不影響遠端資料庫)
+    ※ 會刪除並重建 LocalDB 中的 BlazorUserManagement_E2E 資料庫 (測試專用；不影響 BlazorUserManagement 與遠端資料庫)
 
 .EXAMPLE
     .\tests\run-e2e.ps1
@@ -28,13 +28,12 @@ $app = Join-Path $root "files"
 $e2e = Join-Path $PSScriptRoot "BlazorUserManagement.E2ETests"
 $out = Join-Path $env:TEMP "pst-e2e-build"
 $localDb = "(localdb)\MSSQLLocalDB"
-$connection = "Server=$localDb;Database=BlazorUserManagement;Integrated Security=true;TrustServerCertificate=true;"
+# 測試資料庫名稱固定，不開放參數覆寫：本腳本會刪除重建此資料庫，不可指向開發或正式資料庫
+$database = "BlazorUserManagement_E2E"
+$connection = "Server=$localDb;Database=$database;Integrated Security=true;TrustServerCertificate=true;"
 
-Write-Host "== 1. 重設 LocalDB 測試資料庫 ==" -ForegroundColor Cyan
-sqlcmd -S $localDb -E -b -f 65001 -i (Join-Path $app "Data\CreateDatabase.sql") | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "CreateDatabase.sql 執行失敗" }
-sqlcmd -S $localDb -E -b -f 65001 -d BlazorUserManagement -i (Join-Path $app "Data\CreateCommonTables.sql") | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "CreateCommonTables.sql 執行失敗" }
+Write-Host "== 1. 重設 LocalDB 測試資料庫 ($database) ==" -ForegroundColor Cyan
+& (Join-Path $app "Data\RunAll.ps1") -Server $localDb -Database $database -Reset | Out-Null
 
 Write-Host "== 2. 建置 ==" -ForegroundColor Cyan
 # 輸出到暫存資料夾，避免與 Visual Studio 執行中的程式搶檔案
