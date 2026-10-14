@@ -239,6 +239,22 @@ public class BaseDateRangeTests : ComponentTestBase
     }
 
     [Fact]
+    public async Task 起日與迄日分別回傳變更_不在表單中也會檢查區間()
+    {
+        DateTime? start = null, end = null;
+        var cut = Render<BaseDateRange>(p => p
+            .Add(x => x.StartValueChanged, (DateTime? v) => start = v)
+            .Add(x => x.EndValueChanged, (DateTime? v) => end = v));
+        var pickers = cut.FindComponents<BaseDatePicker>();
+
+        await cut.InvokeAsync(() => pickers[0].Instance.ValueChanged.InvokeAsync(new DateTime(2026, 10, 5)));
+        await cut.InvokeAsync(() => pickers[1].Instance.ValueChanged.InvokeAsync(new DateTime(2026, 10, 1)));
+
+        Assert.Equal((new DateTime(2026, 10, 5), new DateTime(2026, 10, 1)), (start, end));
+        cut.WaitForAssertion(() => Assert.Contains("起日不可大於迄日", cut.Find(".base-validation-message").TextContent));
+    }
+
+    [Fact]
     public async Task 表單中起日大於迄日_驗證失敗並顯示在迄日()
     {
         var model = new Model { Start = new DateTime(2026, 10, 12), End = new DateTime(2026, 10, 1) };

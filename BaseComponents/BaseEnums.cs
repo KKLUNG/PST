@@ -49,5 +49,8 @@ namespace BaseComponents
         Previous,
         Next,
         Today,
+        Copy,
+        MoveUp,
+        MoveDown,
     }
 }

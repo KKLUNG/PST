@@ -1,23 +1,34 @@
 @typeparam TGridItem
 @attribute [CascadingTypeParameter(nameof(TGridItem))]
+@implements IAsyncDisposable
+@inject IJSRuntime JS
 @*
     資料清單：統一的筆數顯示、工具列、分頁、無資料訊息與表格樣式
-    欄位直接使用 Fluent UI 的 PropertyColumn / TemplateColumn
+    - 欄位以 BaseGridColumn 包住 Fluent UI 的 PropertyColumn / TemplateColumn (Key 為欄位識別)
+    - 像 Excel：拖拉表頭邊界調整欄寬 (右邊相鄰欄跟著縮放，清單總寬固定、右邊界不動)、拖拉表頭調整欄位順序 (Movable="false" 的欄位固定在最後)
+    - StateKey：設定後以瀏覽器 localStorage 記住使用者調整的順序與欄寬 (同一台瀏覽器)；「重設欄位」回到預設
     用法：
-    <BaseDataGrid Items="users" Loading="loading">
+    <BaseDataGrid Items="users" Loading="loading" StateKey="users">
         <ToolBarContent><BaseButton Text="新增" Icon="BaseIcon.Add" OnClick="CreateAsync" /></ToolBarContent>
         <Columns>
-            <PropertyColumn Property="x => x.Username" Title="帳號" />
-            <TemplateColumn Title="操作" Context="item">
-                <BaseButton Text="編輯" OnClick="() => EditAsync(item)" />
-            </TemplateColumn>
+            <BaseGridColumn Key="UserId" Width="140px"><PropertyColumn Property="x => x.UserId" Title="帳號" /></BaseGridColumn>
+            <BaseGridColumn Key="actions" Width="220px" Movable="false">
+                <TemplateColumn Title="操作" Context="item"><BaseButton Text="編輯" OnClick="() => EditAsync(item)" /></TemplateColumn>
+            </BaseGridColumn>
         </Columns>
     </BaseDataGrid>
 *@
-<div class="base-data-grid">
+@{ declared = BaseGridRules.Discover(Columns); }
+<div class="base-data-grid" @ref="container">
     <div class="base-grid-toolbar">
         <span class="base-grid-count">共 <strong>@(Items?.Count() ?? 0)</strong> 筆</span>
-        <div class="base-grid-toolbar-buttons">@ToolBarContent</div>
+        <div class="base-grid-toolbar-buttons">
+            @if (customized)
+            {
+                <button type="button" class="base-grid-reset" title="回到預設的欄位順序與欄寬" @onclick="ResetAsync">重設欄位</button>
+            }
+            @ToolBarContent
+        </div>
     </div>
 
     <div class="base-grid-scroll">
@@ -25,10 +36,25 @@
                         Items="@queryable"
                         Pagination="@(PageSize > 0 ? pagination : null)"
                         Loading="@Loading"
-                        GridTemplateColumns="@ColumnWidths"
+                        GridTemplateColumns="@Template"
+                        ResizableColumns="false"
                         GenerateHeader="GenerateHeaderOption.Default"
                         Class="base-grid">
-            <ChildContent>@Columns</ChildContent>
+            <ChildContent>
+                @if (declared.Count == 0)
+                {
+                    @* 沒有使用 BaseGridColumn：依宣告順序輸出 (不提供拖拉順序) *@
+                    @Columns
+                }
+                else
+                {
+                    @* 依目前順序直接輸出各欄位的內容 (Fluent UI 的欄位必須直接放在清單底下) *@
+                    @foreach (var key in CurrentOrder)
+                    {
+                        @declared.First(c => c.Key == key).Content
+                    }
+                }
+            </ChildContent>
             <EmptyContent>
                 <span class="base-grid-empty">@EmptyText</span>
             </EmptyContent>
@@ -50,7 +76,7 @@
 @code {
     [Parameter] public IEnumerable<TGridItem>? Items { get; set; }
 
-    /// <summary>欄位定義 (PropertyColumn、TemplateColumn)</summary>
+    /// <summary>欄位定義 (BaseGridColumn 包住 PropertyColumn、TemplateColumn)</summary>
     [Parameter] public RenderFragment? Columns { get; set; }
 
     /// <summary>工具列右側內容，通常放新增按鈕</summary>
@@ -58,7 +84,7 @@
 
     [Parameter] public bool Loading { get; set; }
 
-    /// <summary>各欄寬度 (CSS grid 寫法)，例如 "1fr 2fr 120px"；未設定時平均分配</summary>
+    /// <summary>各欄預設寬度 (CSS grid 寫法，依宣告順序)，例如 "1fr 2fr 120px"；BaseGridColumn 的 Width 優先</summary>
     [Parameter] public string? ColumnWidths { get; set; }
 
     /// <summary>每頁筆數，0 表示不分頁</summary>
@@ -66,9 +92,31 @@
 
     [Parameter] public string EmptyText { get; set; } = "查無符合條件的資料";
 
+    /// <summary>記住欄位順序與欄寬的識別 (存在瀏覽器 localStorage)；未設定時可調整但不保存</summary>
+    [Parameter] public string? StateKey { get; set; }
+
+    private List<BaseGridColumnInfo> declared = new();
     private PaginationState pagination = new();
     private IQueryable<TGridItem>? queryable;
     private IEnumerable<TGridItem>? lastItems;
+    private ElementReference container;
+    private IJSObjectReference? module;
+    private DotNetObjectReference<BaseDataGrid<TGridItem>>? selfReference;
+    private BaseGridState state = new();
+    private List<string>? savedOrder;
+    private bool customized;
+    private bool stateLoaded;
+    private string? loadedStateKey;
+
+    private string StorageKey => "base-grid:" + StateKey;
+
+    /// <summary>目前的欄位順序 (保存的順序套用到目前宣告的欄位)</summary>
+    private List<string> CurrentOrder => BaseGridRules.ApplyOrder(declared, savedOrder);
+
+    /// <summary>目前的欄寬 (依目前順序)</summary>
+    private string? Template => declared.Count == 0
+        ? ColumnWidths
+        : BaseGridRules.Template(CurrentOrder, declared, state.Widths, ColumnWidths);
 
     protected override async Task OnParametersSetAsync()
     {
@@ -80,6 +128,145 @@
             lastItems = Items;
             queryable = Items?.AsQueryable();
             await pagination.SetCurrentPageIndexAsync(0);
+        }
+
+        // 換清單 (StateKey 改變) 時重新讀取保存的狀態
+        if (StateKey != loadedStateKey)
+        {
+            loadedStateKey = StateKey;
+            stateLoaded = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!stateLoaded)
+        {
+            stateLoaded = true;
+            await LoadStateAsync();
+            savedOrder = state.Order;
+            customized = state.Widths.Count > 0
+                || (state.Order.Count > 0 && !CurrentOrder.SequenceEqual(BaseGridRules.ApplyOrder(declared, null)));
+            StateHasChanged();
+            return;
+        }
+
+        // 每次輸出後更新表頭的拖拉設定 (欄位移動後表頭元素會重新排列)
+        if (module is not null)
+        {
+            try
+            {
+                var order = CurrentOrder;
+                await module.InvokeVoidAsync("attach", container, selfReference,
+                    order.Select(k => declared.FirstOrDefault(c => c.Key == k)?.Movable != false).ToArray());
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+
+    private async Task LoadStateAsync()
+    {
+        state = new BaseGridState();
+        try
+        {
+            module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/BaseComponents/base-data-grid.js");
+            selfReference ??= DotNetObjectReference.Create(this);
+            if (module is not null && !string.IsNullOrEmpty(StateKey)
+                && await module.InvokeAsync<string?>("load", StorageKey) is { Length: > 0 } json)
+            {
+                state = System.Text.Json.JsonSerializer.Deserialize<BaseGridState>(json) ?? new BaseGridState();
+            }
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or System.Text.Json.JsonException or InvalidOperationException)
+        {
+            // 讀不到 (例如瀏覽器停用 localStorage 或資料格式錯誤) 時使用預設
+            state = new BaseGridState();
+        }
+    }
+
+    private async Task SaveStateAsync()
+    {
+        customized = true;
+        if (module is null || string.IsNullOrEmpty(StateKey))
+        {
+            return;
+        }
+        try
+        {
+            await module.InvokeVoidAsync("save", StorageKey, System.Text.Json.JsonSerializer.Serialize(state));
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException)
+        {
+        }
+    }
+
+    /// <summary>拖拉表頭移動欄位 (由 base-data-grid.js 呼叫；from、to 為目前順序的位置)</summary>
+    [JSInvokable]
+    public async Task MoveColumn(int from, int to)
+    {
+        var order = CurrentOrder;
+        var moved = BaseGridRules.Move(order, declared, from, to);
+        if (moved.SequenceEqual(order))
+        {
+            return;
+        }
+        savedOrder = moved;
+        state.Order = moved;
+        await SaveStateAsync();
+        StateHasChanged();
+    }
+
+    /// <summary>拖拉表頭邊界調整欄寬後 (由 base-data-grid.js 呼叫)：各欄實際寬度 (px，依目前順序)</summary>
+    [JSInvokable]
+    public async Task WidthsChanged(double[] widths)
+    {
+        var order = CurrentOrder;
+        if (declared.Count == 0 || widths.Length != order.Count)
+        {
+            return;
+        }
+        for (var i = 0; i < order.Count; i++)
+        {
+            state.Widths[order[i]] = widths[i];
+        }
+        state.Order = order.ToList();
+        await SaveStateAsync();
+        StateHasChanged();
+    }
+
+    /// <summary>回到預設的欄位順序與欄寬，並清除保存的設定</summary>
+    public async Task ResetAsync()
+    {
+        state = new BaseGridState();
+        savedOrder = null;
+        customized = false;
+        if (module is not null && !string.IsNullOrEmpty(StateKey))
+        {
+            try
+            {
+                await module.InvokeVoidAsync("remove", StorageKey);
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException)
+            {
+            }
+        }
+        StateHasChanged();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        selfReference?.Dispose();
+        if (module is not null)
+        {
+            try
+            {
+                await module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
         }
     }
 }

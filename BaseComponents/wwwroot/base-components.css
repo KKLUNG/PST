@@ -260,6 +260,8 @@ fluent-text-field[data-uppercase]::part(control) {
 
 .base-button {
     min-width: 72px;
+    /* 有圖示與沒圖示的按鈕放在同一列 (例如清單的操作欄) 時對齊 */
+    vertical-align: middle;
 }
 
 .base-accesskey {
@@ -292,6 +294,8 @@ fluent-text-field[data-uppercase]::part(control) {
 
 .base-grid .column-header,
 .base-grid th {
+    /* 表頭的內距算在欄寬內：否則最後一欄多出 2px，清單出現多餘的水平捲軸 */
+    box-sizing: border-box;
     background: linear-gradient(to bottom, var(--base-green-light), var(--base-green-main));
     color: #fff;
     font-weight: bold;
@@ -332,6 +336,56 @@ fluent-text-field[data-uppercase]::part(control) {
 .base-grid td,
 .base-grid fluent-data-grid-cell {
     border-bottom: 1px solid #e3eed6;
+}
+
+/* 拖拉表頭調整欄位順序 */
+.base-grid th.base-grid-movable {
+    cursor: grab;
+}
+
+.base-grid th.base-grid-dragging {
+    opacity: 0.5;
+}
+
+.base-grid th.base-grid-drop-before {
+    box-shadow: inset 3px 0 0 var(--base-green-dark);
+}
+
+.base-grid th.base-grid-drop-after {
+    box-shadow: inset -3px 0 0 var(--base-green-dark);
+}
+
+/* 拖拉表頭右側邊界調整欄寬 (右邊相鄰欄跟著縮放，清單總寬固定) */
+.base-grid th {
+    position: relative;
+    /* Fluent UI 為內建欄寬調整預設 min-width 100px，會讓表頭超出較窄的欄位；改用與 base-data-grid.js 一致的最小寬度 */
+    min-width: 48px !important;
+}
+
+.base-grid-resizer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 6px;
+    cursor: col-resize;
+    z-index: 1;
+    touch-action: none;
+}
+
+.base-grid-resizer:hover,
+.base-grid-resizer.base-grid-resizing {
+    box-shadow: inset -2px 0 0 rgba(255, 255, 255, 0.8);
+}
+
+.base-grid-reset {
+    padding: 0 4px;
+    border: none;
+    background: none;
+    font: inherit;
+    color: #1a4fa0;
+    text-decoration: underline;
+    cursor: pointer;
 }
 
 .base-grid-empty {
@@ -473,6 +527,75 @@ fluent-text-field[data-uppercase]::part(control) {
     font-size: 0.8em;
     color: #666;
     padding-left: 6px;
+}
+
+/* ========== 樹狀清單 (BaseTreeView) ========== */
+.base-tree {
+    user-select: none;
+}
+
+.base-tree-group {
+    list-style: none;
+    margin: 0;
+    padding-left: 16px;
+}
+
+.base-tree > .base-tree-group {
+    padding-left: 0;
+}
+
+.base-tree-row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.base-tree-toggle {
+    flex: none;
+    width: 16px;
+    text-align: center;
+    color: var(--base-green-dark);
+    cursor: pointer;
+}
+
+.base-tree-leaf-mark {
+    cursor: default;
+}
+
+.base-tree-label {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border: none;
+    border-radius: 3px;
+    background: transparent;
+    font: inherit;
+    color: #333;
+    text-align: left;
+    cursor: pointer;
+}
+
+.base-tree-label:hover {
+    background: #f4f9ee;
+}
+
+.base-tree-label:focus-visible {
+    outline: 2px solid var(--base-green-dark);
+    outline-offset: 1px;
+}
+
+.base-tree-selected > .base-tree-row > .base-tree-label {
+    background: var(--base-label-bg);
+    box-shadow: inset 0 0 0 1px var(--base-green-main);
+    font-weight: bold;
+}
+
+.base-tree-empty {
+    color: #666;
+    padding: 6px;
 }
 
 /* ========== 窄螢幕：欄位改為一列一組 ========== */

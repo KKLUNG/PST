@@ -3,6 +3,7 @@
     - ColSpan：內容橫跨幾組欄位 (預設 1)
     - 開發資訊：系統有註冊 IBaseFieldInfoProvider 且目前使用者啟用 (例如 admin) 時，
       標籤下方自動顯示內部輸入元件對應的資料庫欄位 (例如「CMSData：SX01」)，頁面不需另外設定
+    - DbInfo：直接指定開發資訊文字 (例如動態表單的欄位綁在字典上、無法自動判斷時)，同樣只在啟用時顯示
     用法：<BaseField Label="帳號" Required="true"><BaseTextBox @bind-Value="model.Username" /></BaseField>
 *@
 <div class="base-field-label">
@@ -11,9 +12,9 @@
     {
         <span class="base-required">*</span>
     }
-    @if (showInfo && expressions.Count > 0)
+    @if (showInfo && (DbInfo is not null || expressions.Count > 0))
     {
-        <span class="base-field-dbinfo">@DbInfoText</span>
+        <span class="base-field-dbinfo">@(DbInfo ?? DbInfoText)</span>
     }
 </div>
 <div class="base-field-content" style="@SpanStyle">
@@ -32,6 +33,11 @@
 
     /// <summary>內容橫跨幾組欄位 (一組 = 標籤 + 內容)</summary>
     [Parameter] public int ColSpan { get; set; } = 1;
+
+    /// <summary>
+    /// 開發資訊文字 (選用)：指定時取代自動判斷的資料庫欄位，只在目前使用者啟用開發資訊時顯示
+    /// </summary>
+    [Parameter] public string? DbInfo { get; set; }
 
     [Parameter] public RenderFragment? ChildContent { get; set; }
 

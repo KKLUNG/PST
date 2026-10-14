@@ -143,18 +143,20 @@ builder.Services.AddScoped<IBaseAddressProvider>(sp => sp.GetRequiredService<Com
 
 系統註冊 `IBaseFieldInfoProvider` 後，**啟用的使用者**（範例系統為 admin 帳號）在畫面上會自動看到：
 
-- 每個 `BaseField` 標籤下方：內部輸入元件繫結的資料庫欄位，例如 `CMSData：SX01`、`Users：Username`、起訖 `CMSData：DA01、DA02`；沒有對應時顯示「未對應資料庫」。
+- 每個 `BaseField` 標籤下方：內部輸入元件繫結的資料庫欄位，例如 `CMSData：SX01`、`Users：Username`、起訖 `CMSData：DA01、DA02`、附註 `Users：IsDisabled（相反）`；沒有對應時顯示「未對應資料庫」。
 - `BaseFormDialog` 按鈕下方：對話框的程式檔名。
+
+無法自動判斷時（例如輸入框綁在字典上），以 `<BaseField DbInfo="CMSData：SX01">` 直接指定文字，同樣只在啟用時顯示。
 
 頁面**不需另外設定**：各 Base 輸入元件會自動向所在的 `BaseField` 登記繫結的屬性（`@bind-Value` 產生的 `ValueExpression`）。
 
 | 方法 | 說明 |
 |------|------|
 | `IsEnabledAsync()` | 目前使用者是否顯示開發資訊 |
-| `DescribeColumn(expression)` | 繫結的屬性 → `BaseDbColumnInfo(Table, Column)`；未對應回傳 null |
+| `DescribeColumn(expression)` | 繫結的屬性 → `BaseDbColumnInfo(Table, Column, Note)`；未對應回傳 null |
 | `DescribeComponent(type)` | 元件型別 → 程式檔名 |
 
-不是資料表實體的類別（編輯用、查詢條件）以 `[BaseDbColumn("Users", "Username")]` 標註對應欄位。
+不是資料表實體的類別（編輯用、查詢條件）以 `[BaseDbColumn("Users", "Username")]` 標註對應欄位；意義相反或需說明時加 `Note`，例如 `[BaseDbColumn("Users", "IsDisabled", Note = "相反")]`。
 範例實作見 `files/Services/DevInfoService.cs`（依序判斷 `[CmsColumn]`、`[BaseDbColumn]`、EF 資料表實體）。未註冊時不顯示任何開發資訊。
 
 ### 版面與複合元件
@@ -164,9 +166,11 @@ builder.Services.AddScoped<IBaseAddressProvider>(sp => sp.GetRequiredService<Com
 | `BaseProviders` | 主題色、對話框、訊息通知提供者（Layout 放一次） |
 | `BaseField` | 欄位（標籤 + 內容），放在查詢區、表單內自動排成表格式版面；`Required` 顯示 *，`ColSpan` 橫跨多組 |
 | `BaseQueryPanel` | 查詢條件區 + 查詢(Y)／重設(C) |
-| `BaseDataGrid<TGridItem>` | 資料清單：筆數、工具列、分頁、無資料訊息；`ColumnWidths` 設定欄寬 |
+| `BaseDataGrid<TGridItem>` | 資料清單：筆數、工具列、分頁、無資料訊息；`ColumnWidths` 設定欄寬；拖拉表頭邊界調整欄寬、拖拉表頭調整欄位順序，`StateKey` 記在瀏覽器（見下方「清單欄位調整」） |
+| `BaseGridColumn` | 清單欄位：`Key`（必填，同一清單不可重複）、`Width`（預設寬度，如 `120px`、`1fr`）、`Movable`（預設 true；「操作」欄設 false 固定在最後）；內容放原本的 `PropertyColumn`／`TemplateColumn` |
 | `BaseFormDialog` | 表單對話框：欄位版面、資料驗證、儲存(Y)／取消(N) |
 | `BaseCalendar` | 行事曆（月檢視）：格內列出事件，超過 `MaxEventsPerDay` 顯示「+N 筆」；`@bind-Month`、`Events`（`BaseCalendarEvent`）、`Roc`、`@bind-SelectedDate`、`OnDateClick`、`OnEventClick`、`IsHoliday`（預設週六日） |
+| `BaseTreeView<TItem>` | 樹狀清單：`Items`、`ChildrenSelector`、`KeySelector`、`TextSelector` 或 `ItemTemplate`、`@bind-SelectedItem`；預設全部展開，`ExpandAll()`／`CollapseAll()`；外部指定選取時自動展開上層；鍵盤 ↑↓ 移動、←→ 收合展開、Home／End、Enter 選取 |
 
 | 服務 | 用途 |
 |------|------|
@@ -246,21 +250,26 @@ builder.Services.AddScoped<IBaseAddressProvider>(sp => sp.GetRequiredService<Com
     </BaseField>
 </BaseQueryPanel>
 
-<BaseDataGrid Items="users" Loading="loading" ColumnWidths="1fr 2fr 200px">
+<BaseDataGrid Items="users" Loading="loading" StateKey="@gridKey">
     <ToolBarContent>
         <BaseButton Text="新增" Kind="BaseButtonKind.Primary" Icon="BaseIcon.Add" OnClick="CreateAsync" />
     </ToolBarContent>
     <Columns>
-        <PropertyColumn Property="x => x.Username" Title="帳號" Sortable="true" />
-        <PropertyColumn Property="x => x.CreatedDate" Title="建立日期" Format="yyyy/MM/dd" Align="Align.Center" />
-        <TemplateColumn Title="操作" Align="Align.Center" Context="user">
-            <BaseButton Text="編輯" AccessKey="" Icon="BaseIcon.Edit" OnClick="() => EditAsync(user)" />
-            <BaseButton Text="刪除" AccessKey="" Kind="BaseButtonKind.Danger" Icon="BaseIcon.Delete" OnClick="() => DeleteAsync(user)" />
-        </TemplateColumn>
+        <BaseGridColumn Key="Username" Width="1fr"><PropertyColumn Property="x => x.Username" Title="帳號" Sortable="true" /></BaseGridColumn>
+        <BaseGridColumn Key="CreatedDate" Width="2fr"><PropertyColumn Property="x => x.CreatedDate" Title="建立日期" Format="yyyy/MM/dd" Align="Align.Center" /></BaseGridColumn>
+        <BaseGridColumn Key="actions" Width="200px" Movable="false">
+            <TemplateColumn Title="操作" Align="Align.Center" Context="user">
+                <BaseButton Text="編輯" AccessKey="" Icon="BaseIcon.Edit" OnClick="() => EditAsync(user)" />
+                <BaseButton Text="刪除" AccessKey="" Kind="BaseButtonKind.Danger" Icon="BaseIcon.Delete" OnClick="() => DeleteAsync(user)" />
+            </TemplateColumn>
+        </BaseGridColumn>
     </Columns>
 </BaseDataGrid>
 
 @code {
+    // 欄位順序與欄寬依帳號記在瀏覽器，例如 "users:" + 帳號
+    private string? gridKey;
+
     private async Task CreateAsync()
     {
         if (await Dialog.ShowFormAsync<UserEditDialog, UserEditArgs>("使用者新增", new UserEditArgs(null)))
@@ -275,6 +284,27 @@ builder.Services.AddScoped<IBaseAddressProvider>(sp => sp.GetRequiredService<Com
     }
 }
 ```
+
+### 清單欄位調整
+
+欄位以 `BaseGridColumn` 包住後，使用者可以像 Excel 一樣調整清單：
+
+- **欄寬**：拖拉表頭右側邊界。
+  - 只改變這一欄與右邊相鄰欄（兩欄合計不變），其他欄不動。
+  - 清單總寬固定填滿畫面，右邊界不會移動；最後一欄沒有把手。
+  - 欄位縮到最小寬度（48px，或內容如按鈕無法再縮小時）就停住。
+  - 由 `base-data-grid.js` 處理，不使用 Fluent UI 內建的欄寬調整：內建的調整只改單一欄，而且會把所有欄改成固定 px，總寬不固定。
+- **欄位順序**：拖拉表頭到其他欄位的前面或後面；`Movable="false"` 的欄位（例如「操作」）不可拖拉，固定在最後。
+- **記住設定**：設定 `StateKey` 時，順序與欄寬存在瀏覽器的 localStorage（`base-grid:{StateKey}`），重新整理或下次開啟時還原。
+  - 只記在這台瀏覽器，不存資料庫。
+  - `StateKey` 含帳號時，同一台電腦換人登入會各自記住。
+  - 沒有設定時仍可調整，只是不保存。
+- **重設欄位**：調整過時工具列出現「重設欄位」，回到預設順序與欄寬並清除保存的設定。
+- **欄位組成改變**：新增的欄位放在最後，已刪除的欄位自動略過。
+- **欄寬的優先順序**：使用者調整過的寬度 → `BaseGridColumn.Width` → `ColumnWidths` 對應位置 → `1fr`。
+  - 調整過的寬度以比例（`fr`）保存與套用，換螢幕寬度或縮放視窗時仍填滿畫面。
+  - 保存中沒有的新欄位使用平均寬度。
+- **未使用 `BaseGridColumn`**：直接放 `PropertyColumn`／`TemplateColumn` 的清單照常顯示，可調欄寬，但不能拖拉順序。
 
 ### 表單對話框
 

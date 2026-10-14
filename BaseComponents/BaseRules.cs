@@ -183,7 +183,7 @@ namespace BaseComponents
             var groups = list
                 .OfType<BaseDbColumnInfo>()
                 .GroupBy(c => c.Table)
-                .Select(g => $"{g.Key}：{string.Join("、", g.Select(c => c.Column).Distinct())}")
+                .Select(g => $"{g.Key}：{string.Join("、", g.Select(c => c.ColumnText).Distinct())}")
                 .ToList();
             if (list.Any(c => c is null))
             {

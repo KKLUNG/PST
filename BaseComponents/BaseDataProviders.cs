@@ -77,11 +77,17 @@ namespace BaseComponents
     /// </summary>
     /// <param name="Table">資料表</param>
     /// <param name="Column">欄位</param>
-    public record BaseDbColumnInfo(string Table, string Column);
+    /// <param name="Note">附註，例如「相反」(畫面上的「啟用」對應資料庫的「停用」欄位時)；null 表示沒有</param>
+    public record BaseDbColumnInfo(string Table, string Column, string? Note = null)
+    {
+        /// <summary>顯示文字：欄位，有附註時加在後面，例如「IsDisabled（相反）」</summary>
+        public string ColumnText => Note is null ? Column : $"{Column}（{Note}）";
+    }
 
     /// <summary>
     /// 標註屬性對應的資料庫欄位 (給不是資料表實體的表單、查詢條件類別使用，供 admin 顯示欄位對照)
     /// 用法：[BaseDbColumn("Users", "Username")] public string? Username { get; set; }
+    ///       [BaseDbColumn("Users", "IsDisabled", Note = "相反")] public bool IsActive { get; set; }
     /// </summary>
     [AttributeUsage(AttributeTargets.Property)]
     public sealed class BaseDbColumnAttribute(string table, string column) : Attribute
@@ -89,6 +95,9 @@ namespace BaseComponents
         public string Table { get; } = table;
 
         public string Column { get; } = column;
+
+        /// <summary>附註 (例如「相反」)，顯示在欄位後面</summary>
+        public string? Note { get; set; }
     }
 
     /// <summary>

@@ -49,6 +49,14 @@ public class BaseFieldInfoRulesTests
     }
 
     [Fact]
+    public void 顯示文字_欄位附註加在欄位後面()
+    {
+        Assert.Equal("CMSUser：IsClosed（相反）、UserId",
+            BaseFieldInfoRules.Format([new("CMSUser", "IsClosed", "相反"), new("CMSUser", "UserId")]));
+        Assert.Equal("IsClosed", new BaseDbColumnInfo("CMSUser", "IsClosed").ColumnText);
+    }
+
+    [Fact]
     public void 顯示文字_同表合併_不同表分隔_未對應另列()
     {
         Assert.Equal("CMSData：DA01、DA02",
@@ -129,6 +137,29 @@ public class BaseFieldInfoTests : ComponentTestBase
 
         Assert.Empty(cut.FindAll(".base-field-dbinfo"));
         Assert.Contains("標題", cut.Find(".base-field-label").TextContent);
+    }
+
+    [Fact]
+    public void 指定DbInfo時取代自動判斷_只在啟用時顯示()
+    {
+        UseProvider(true);
+
+        var cut = Render<BaseField>(p => p
+            .Add(x => x.Label, "名稱")
+            .Add(x => x.DbInfo, "CMSData：SX01 · TXT")
+            .AddChildContent<BaseTextBox>(c => c.Add(x => x.ValueExpression, () => model.Title)));
+
+        cut.WaitForAssertion(() => Assert.Equal("CMSData：SX01 · TXT", cut.Find(".base-field-dbinfo").TextContent));
+    }
+
+    [Fact]
+    public void 指定DbInfo但未啟用時不顯示()
+    {
+        UseProvider(false);
+
+        var cut = Render<BaseField>(p => p.Add(x => x.Label, "名稱").Add(x => x.DbInfo, "CMSData：SX01"));
+
+        Assert.Empty(cut.FindAll(".base-field-dbinfo"));
     }
 
     [Fact]

@@ -1,0 +1,25 @@
+@*
+    BaseDataGrid 的欄位：包住 Fluent UI 的 PropertyColumn / TemplateColumn，提供識別 (Key)、預設寬度與是否可移動
+    BaseDataGrid 讀取這裡的設定後，依目前的欄位順序 (預設或使用者拖拉後) 直接輸出內容；使用者調整的順序與欄寬以 Key 記住
+    用法：
+    <BaseGridColumn Key="UserId" Width="140px">
+        <PropertyColumn Property="u => u.UserId" Title="帳號" />
+    </BaseGridColumn>
+    <BaseGridColumn Key="actions" Width="220px" Movable="false">
+        <TemplateColumn Title="操作" Context="u">…</TemplateColumn>
+    </BaseGridColumn>
+*@
+@ChildContent
+
+@code {
+    /// <summary>欄位識別 (同一個清單中不可重複，記住順序與欄寬用)</summary>
+    [Parameter, EditorRequired] public string Key { get; set; } = string.Empty;
+
+    /// <summary>預設寬度 (CSS 寫法)，例如 120px、1fr；未設定時平均分配</summary>
+    [Parameter] public string? Width { get; set; }
+
+    /// <summary>可否拖拉移動；false 的欄位固定在最後 (例如「操作」)</summary>
+    [Parameter] public bool Movable { get; set; } = true;
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

@@ -1,0 +1,293 @@
+@typeparam TItem
+@*
+    樹狀清單 (例如選單、部門)
+    - Items 為第一層項目，ChildrenSelector 取得下層；KeySelector 取得識別值 (預設為項目本身)
+    - 顯示文字用 TextSelector，或以 ItemTemplate 自訂內容 (例如加上狀態標記)
+    - 點選或 Enter 選取 → SelectedItemChanged；選取的項目反白，外部指定選取時自動展開其上層
+    - 預設全部展開；點 ▸／▾ 展開收合，或呼叫 ExpandAll()、CollapseAll()
+    - 鍵盤：↑↓ 移動、→ 展開／到下層、← 收合／到上層、Home／End 第一個／最後一個、Enter 選取
+    用法：
+    <BaseTreeView TItem="MenuNode" Items="roots" ChildrenSelector="n => n.Children" KeySelector="n => n.Id"
+                  TextSelector="n => n.Title" @bind-SelectedItem="selected" />
+*@
+<div class="base-tree @Class" role="tree" aria-label="@AriaLabel">
+    @if (roots.Count == 0)
+    {
+        <div class="base-tree-empty">@EmptyText</div>
+    }
+    else
+    {
+        <ul class="base-tree-group" role="group">
+            @foreach (var key in roots)
+            {
+                @RenderItem(key)
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IEnumerable<TItem> Items { get; set; } = [];
+
+    /// <summary>取得下層項目 (沒有下層時可回傳 null 或空集合)</summary>
+    [Parameter] public Func<TItem, IEnumerable<TItem>?>? ChildrenSelector { get; set; }
+
+    /// <summary>取得識別值 (用於比對選取、記住展開狀態)；預設為項目本身</summary>
+    [Parameter] public Func<TItem, object>? KeySelector { get; set; }
+
+    /// <summary>顯示文字 (未設定 ItemTemplate 時使用)</summary>
+    [Parameter] public Func<TItem, string>? TextSelector { get; set; }
+
+    /// <summary>自訂項目內容</summary>
+    [Parameter] public RenderFragment<TItem>? ItemTemplate { get; set; }
+
+    [Parameter] public TItem? SelectedItem { get; set; }
+
+    [Parameter] public EventCallback<TItem?> SelectedItemChanged { get; set; }
+
+    /// <summary>沒有項目時顯示的文字</summary>
+    [Parameter] public string EmptyText { get; set; } = "沒有資料";
+
+    [Parameter] public string? AriaLabel { get; set; }
+
+    [Parameter] public string? Class { get; set; }
+
+    private sealed record Entry(TItem Item, object? ParentKey, int Level, IReadOnlyList<object> Children);
+
+    private readonly Dictionary<object, Entry> entries = new();
+    private readonly Dictionary<object, ElementReference> refs = new();
+    private readonly HashSet<object> collapsed = new();
+    private List<object> roots = new();
+    private object? focusedKey;
+    private object? lastSelectedKey;
+    private object? pendingFocus;
+
+    private object? SelectedKey => SelectedItem is null ? null : KeyOf(SelectedItem);
+
+    private object KeyOf(TItem item) => KeySelector?.Invoke(item) ?? item!;
+
+    protected override void OnParametersSet()
+    {
+        entries.Clear();
+        roots = Items.Select(item => Add(item, null, 1)).OfType<object>().ToList();
+        foreach (var stale in refs.Keys.Where(k => !entries.ContainsKey(k)).ToList())
+        {
+            refs.Remove(stale);
+        }
+        collapsed.IntersectWith(entries.Keys);
+
+        // 外部指定選取 (例如由網址開啟) 時展開上層，讓選取的項目看得到
+        var selectedKey = SelectedKey;
+        if (selectedKey is not null && !Equals(selectedKey, lastSelectedKey) && entries.ContainsKey(selectedKey))
+        {
+            for (var parent = entries[selectedKey].ParentKey; parent is not null; parent = entries[parent].ParentKey)
+            {
+                collapsed.Remove(parent);
+            }
+            focusedKey = selectedKey;
+        }
+        lastSelectedKey = selectedKey;
+
+        if (focusedKey is null || !entries.ContainsKey(focusedKey))
+        {
+            focusedKey = selectedKey is not null && entries.ContainsKey(selectedKey) ? selectedKey : roots.FirstOrDefault();
+        }
+    }
+
+    // 依深度優先建立索引 (同一識別值只收一次，避免資料循環造成無窮遞迴)
+    private object? Add(TItem item, object? parentKey, int level)
+    {
+        var key = KeyOf(item);
+        if (entries.ContainsKey(key))
+        {
+            return null;
+        }
+
+        var children = new List<object>();
+        entries[key] = new Entry(item, parentKey, level, children);
+        foreach (var child in ChildrenSelector?.Invoke(item) ?? [])
+        {
+            if (Add(child, key, level + 1) is { } childKey)
+            {
+                children.Add(childKey);
+            }
+        }
+        return key;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (pendingFocus is not null && refs.TryGetValue(pendingFocus, out var element))
+        {
+            pendingFocus = null;
+            await element.FocusAsync();
+        }
+    }
+
+    /// <summary>全部展開</summary>
+    public void ExpandAll()
+    {
+        collapsed.Clear();
+        StateHasChanged();
+    }
+
+    /// <summary>全部收合 (只顯示第一層)</summary>
+    public void CollapseAll()
+    {
+        collapsed.UnionWith(entries.Where(e => e.Value.Children.Count > 0).Select(e => e.Key));
+        if (focusedKey is not null && !IsVisible(focusedKey))
+        {
+            focusedKey = TopLevelOf(focusedKey);
+        }
+        StateHasChanged();
+    }
+
+    private RenderFragment RenderItem(object key) => __builder =>
+    {
+        var entry = entries[key];
+        var hasChildren = entry.Children.Count > 0;
+        var expanded = hasChildren && !collapsed.Contains(key);
+        var selected = Equals(key, SelectedKey);
+        <li class="@ItemClass(selected, hasChildren)" role="treeitem" aria-level="@entry.Level"
+            aria-selected="@(selected ? "true" : "false")" aria-expanded="@(hasChildren ? (expanded ? "true" : "false") : null)">
+            <div class="base-tree-row">
+                @if (hasChildren)
+                {
+                    <span class="base-tree-toggle" aria-hidden="true" @onclick="() => Toggle(key)">@(expanded ? "▾" : "▸")</span>
+                }
+                else
+                {
+                    <span class="base-tree-toggle base-tree-leaf-mark" aria-hidden="true"></span>
+                }
+                <button type="button" class="base-tree-label" tabindex="@(Equals(key, focusedKey) ? 0 : -1)"
+                        @ref="refs[key]" @onclick="() => SelectAsync(key)" @onkeydown="e => OnKeyDown(key, e)">
+                    @if (ItemTemplate is not null)
+                    {
+                        @ItemTemplate(entry.Item)
+                    }
+                    else
+                    {
+                        @(TextSelector?.Invoke(entry.Item) ?? entry.Item?.ToString())
+                    }
+                </button>
+            </div>
+            @if (expanded)
+            {
+                <ul class="base-tree-group" role="group">
+                    @foreach (var child in entry.Children)
+                    {
+                        @RenderItem(child)
+                    }
+                </ul>
+            }
+        </li>
+    };
+
+    private static string ItemClass(bool selected, bool hasChildren) =>
+        "base-tree-item" + (selected ? " base-tree-selected" : "") + (hasChildren ? " base-tree-branch" : "");
+
+    private void Toggle(object key)
+    {
+        if (!collapsed.Remove(key))
+        {
+            collapsed.Add(key);
+        }
+        if (focusedKey is not null && !IsVisible(focusedKey))
+        {
+            focusedKey = key;
+        }
+    }
+
+    private async Task SelectAsync(object key)
+    {
+        focusedKey = key;
+        lastSelectedKey = key;
+        await SelectedItemChanged.InvokeAsync(entries[key].Item);
+    }
+
+    private void OnKeyDown(object key, KeyboardEventArgs e)
+    {
+        var entry = entries[key];
+        var visible = VisibleKeys();
+        var index = visible.IndexOf(key);
+        object? target = null;
+        switch (e.Key)
+        {
+            case "ArrowDown":
+                target = index + 1 < visible.Count ? visible[index + 1] : null;
+                break;
+            case "ArrowUp":
+                target = index > 0 ? visible[index - 1] : null;
+                break;
+            case "Home":
+                target = visible.FirstOrDefault();
+                break;
+            case "End":
+                target = visible.LastOrDefault();
+                break;
+            case "ArrowRight" when entry.Children.Count > 0:
+                if (!collapsed.Remove(key))
+                {
+                    target = entry.Children[0];
+                }
+                break;
+            case "ArrowLeft":
+                if (entry.Children.Count > 0 && collapsed.Add(key))
+                {
+                    break;
+                }
+                target = entry.ParentKey;
+                break;
+            case "Enter":
+            case " ":
+                // 按鈕本身會觸發 click (選取)
+                return;
+        }
+
+        if (target is not null)
+        {
+            focusedKey = target;
+            pendingFocus = target;
+        }
+    }
+
+    /// <summary>目前看得到的項目 (上層都展開)，依畫面由上而下</summary>
+    private List<object> VisibleKeys()
+    {
+        var result = new List<object>();
+        void Walk(IEnumerable<object> keys)
+        {
+            foreach (var key in keys)
+            {
+                result.Add(key);
+                if (!collapsed.Contains(key))
+                {
+                    Walk(entries[key].Children);
+                }
+            }
+        }
+        Walk(roots);
+        return result;
+    }
+
+    private bool IsVisible(object key)
+    {
+        for (var parent = entries[key].ParentKey; parent is not null; parent = entries[parent].ParentKey)
+        {
+            if (collapsed.Contains(parent))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private object TopLevelOf(object key)
+    {
+        while (entries[key].ParentKey is { } parent)
+        {
+            key = parent;
+        }
+        return key;
+    }
+}
