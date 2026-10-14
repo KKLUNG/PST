@@ -7,6 +7,7 @@
 | 頁面 | 網址 | 說明 |
 |------|------|------|
 | 登入 | `/Account/Login` | 帳號密碼登入（Cookie 驗證），未登入時進入任何頁面都會導向此頁 |
+| 沒有權限 | `/Account/AccessDenied` | 已登入但開啟沒有權限的功能時顯示（不導回登入頁，避免循環） |
 | 首頁 | `/` | 顯示登入者資訊與功能連結 |
 | 使用者維護 | `/users` | 依帳號、電子郵件、姓名、狀態查詢；新增、編輯（對話框）、刪除（確認視窗） |
 | 寄件登記（範例畫面） | `/demo/shipment` | 使用所有底層元件的完整輸入畫面：寄件人、收件人、郵件資訊、批次匯入；儲存後顯示「登記內容確認」供核對輸入結果（資料存在 CMSData） |
@@ -17,34 +18,22 @@
 
 快速鍵：查詢 `Alt+Y`、重設 `Alt+C`、新增 `Alt+A`、儲存 `Alt+Y`、取消 `Alt+N`、登入 `Alt+L`。欄位中按 Enter 跳到下一欄（詳見 BaseComponents 說明）。
 
+清單（使用者維護、寄件登記、行事曆、元件展示）可像 Excel 一樣調整：
+- 拖拉表頭右側邊界調整欄寬：右邊相鄰欄跟著縮放，清單總寬固定填滿畫面（右邊界不動）。
+- 拖拉表頭調整欄位順序；「操作」欄固定在最後。
+- 調整結果記在瀏覽器（localStorage），重新整理後仍保留；換電腦或換瀏覽器時為預設值。
+  - 使用者維護依帳號分開記住。
+- 按工具列的「重設欄位」回到預設。
+
 ## 執行前需要安裝
 
 - .NET 8 SDK
-- SQL Server 2016 以上（或 LocalDB）
-- SQL Server Management Studio 或 `sqlcmd`（執行建資料庫腳本用）
+- SQL Server 2016 SP1 以上（或 LocalDB）
+- `sqlcmd`（SQL Server 命令列工具，建立資料庫用；也可以改用 SQL Server Management Studio 開啟腳本執行）
 
 ## 執行步驟
 
-### 1. 建立資料庫
-
-執行 `Data/CreateDatabase.sql`：
-
-```powershell
-sqlcmd -S 伺服器名稱 -U 帳號 -P 密碼 -f 65001 -i Data\CreateDatabase.sql
-```
-
-> ⚠️ 若伺服器上已有名為 `BlazorUserManagement` 的資料庫，腳本會**先刪除再重建**。
-
-再執行 `Data/CreateCommonTables.sql` 建立共用資料表（參數檔 `Parameters`、地址 `AddressAreas`、測試資料暫存表 `CMSData`，含範例資料）：
-
-```powershell
-sqlcmd -S 伺服器名稱 -U 帳號 -P 密碼 -d BlazorUserManagement -f 65001 -i Data\CreateCommonTables.sql
-```
-
-> 此腳本**可重複執行**：資料表不存在才建立、資料不存在才新增，不會刪除既有資料。已有資料庫的環境只需執行這一支。
-> 地址範例資料僅含臺北市、新北市、臺中市、高雄市部分行政區，正式使用請匯入中華郵政公布的完整郵遞區號資料。
-
-### 2. 設定連線字串
+### 1. 設定連線字串
 
 `appsettings.json` 含資料庫帳號密碼，**不納入版本控制**。第一次使用時：
 
@@ -53,6 +42,26 @@ Copy-Item appsettings.sample.json appsettings.json
 ```
 
 再將 `appsettings.json` 中的 `YOUR_USER_ID`、`YOUR_PASSWORD` 改為實際帳號密碼。
+
+### 2. 建立資料庫
+
+雙擊 `Data\建立資料庫.cmd`：自動讀取 `appsettings.json` 的連線字串（伺服器、資料庫名稱、帳號密碼），依序執行 `CreateDatabase.sql`、`CreateCommonTables.sql`。
+
+| 選項 | 說明 |
+|------|------|
+| 1. 建立或更新（建議） | 資料庫、資料表不存在才建立，資料不存在才新增，**不會刪除任何資料**；已有資料庫的環境也可以執行（例如補上新增的資料表） |
+| 2. 刪除後重建 | 資料庫的資料**全部消失**，需輸入資料庫名稱確認 |
+
+- 測試帳號（admin、user1、user2）只在使用者資料表沒有任何資料時建立；正式環境刪除後，再執行「建立或更新」也不會被加回。
+- 也可以用 SQL Server Management Studio 依序開啟 `Data/CreateDatabase.sql`、`Data/CreateCommonTables.sql` 執行；資料庫名稱不是 `BlazorUserManagement` 時，請先取代腳本中的名稱。
+- 不經設定檔、直接指定伺服器：
+
+  ```powershell
+  .\Data\RunAll.ps1 -Server 伺服器名稱 -Database BlazorUserManagement -User 帳號 -Password 密碼
+  ```
+
+> 共用資料表：參數檔 `Parameters`、地址 `AddressAreas`、測試資料暫存表 `CMSData`（含範例資料）。
+> 地址範例資料僅含臺北市、新北市、臺中市、高雄市部分行政區，正式使用請匯入中華郵政公布的完整郵遞區號資料。
 
 ### 3. 執行
 
@@ -84,7 +93,7 @@ PST/
    │  ├─ Routes.razor            路由與登入檢查
    │  ├─ Layout/                 MainLayout（頁首、麵包屑、選單）、NavMenu、LoginLayout
    │  └─ Pages/
-   │     ├─ Account/Login.razor  登入頁（靜態轉譯）
+   │     ├─ Account/Login.razor  登入頁（靜態轉譯）；AccessDenied.razor 沒有權限
    │     ├─ Users/UserList.razor       使用者維護（查詢、清單、刪除）
    │     ├─ Users/UserEditDialog.razor 新增／編輯對話框
    │     ├─ Demo/ShipmentRegister.razor 寄件登記（範例畫面）
@@ -92,7 +101,8 @@ PST/
    │     ├─ Dev/ComponentGallery.razor 底層元件展示
    │     ├─ Home.razor           首頁
    │     └─ Error.razor          錯誤頁
-   ├─ Data/                      實體、DbContext、CreateDatabase.sql、CreateCommonTables.sql（參數檔、地址、CMSData）、Cms/（CMSData 存取）
+   ├─ Data/                      實體、DbContext、Cms/（CMSData 存取）
+   │                             建立資料庫.cmd（雙擊建立資料庫）、Setup.ps1、RunAll.ps1、CreateDatabase.sql、CreateCommonTables.sql（參數檔、地址、CMSData）
    ├─ Services/                  AuthService（登入驗證）、UserService（使用者 CRUD）、CommonDataService（參數檔、地址資料，供底層元件使用）、DevInfoService（admin 開發資訊）
    ├─ wwwroot/app.css            版面樣式（元件樣式在 BaseComponents）
    ├─ Models/                    ShipmentForm（寄件登記）、ComponentDemoForm（元件展示）、CalendarEventForm（行事曆事件）

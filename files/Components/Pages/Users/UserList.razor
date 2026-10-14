@@ -24,30 +24,34 @@
 </BaseQueryPanel>
 
 <!-- ========== 查詢結果 ========== -->
-<BaseDataGrid Items="users" Loading="loading" ColumnWidths="1fr 1.6fr 1fr 70px 115px 150px 210px">
+<BaseDataGrid Items="users" Loading="loading" ColumnWidths="1fr 1.6fr 1fr 70px 115px 150px 210px" StateKey="@gridKey">
     <ToolBarContent>
         <BaseButton Text="新增" Kind="BaseButtonKind.Primary" Icon="BaseIcon.Add" OnClick="CreateAsync" />
     </ToolBarContent>
     <Columns>
-        <PropertyColumn Property="x => x.Username" Title="帳號" Sortable="true" />
-        <PropertyColumn Property="x => x.Email" Title="電子郵件" Sortable="true" />
-        <PropertyColumn Property="x => x.FullName" Title="姓名" Sortable="true" />
-        <TemplateColumn Title="狀態" Align="Align.Center" Context="user">
-            @if (user.IsActive)
-            {
-                <span class="status-active">啟用</span>
-            }
-            else
-            {
-                <span class="status-inactive">停用</span>
-            }
-        </TemplateColumn>
-        <PropertyColumn Property="x => x.CreatedDate" Title="建立日期" Format="yyyy/MM/dd" Align="Align.Center" Sortable="true" />
-        <PropertyColumn Property="x => x.LastLoginDate" Title="最後登入" Format="yyyy/MM/dd HH:mm" Align="Align.Center" />
-        <TemplateColumn Title="操作" Align="Align.Center" Context="user">
-            <BaseButton Text="編輯" AccessKey="" Icon="BaseIcon.Edit" OnClick="() => EditAsync(user)" />
-            <BaseButton Text="刪除" AccessKey="" Kind="BaseButtonKind.Danger" Icon="BaseIcon.Delete" OnClick="() => DeleteAsync(user)" />
-        </TemplateColumn>
+        <BaseGridColumn Key="Username"><PropertyColumn Property="x => x.Username" Title="帳號" Sortable="true" /></BaseGridColumn>
+        <BaseGridColumn Key="Email"><PropertyColumn Property="x => x.Email" Title="電子郵件" Sortable="true" /></BaseGridColumn>
+        <BaseGridColumn Key="FullName"><PropertyColumn Property="x => x.FullName" Title="姓名" Sortable="true" /></BaseGridColumn>
+        <BaseGridColumn Key="IsActive">
+            <TemplateColumn Title="狀態" Align="Align.Center" Context="user">
+                @if (user.IsActive)
+                {
+                    <span class="status-active">啟用</span>
+                }
+                else
+                {
+                    <span class="status-inactive">停用</span>
+                }
+            </TemplateColumn>
+        </BaseGridColumn>
+        <BaseGridColumn Key="CreatedDate"><PropertyColumn Property="x => x.CreatedDate" Title="建立日期" Format="yyyy/MM/dd" Align="Align.Center" Sortable="true" /></BaseGridColumn>
+        <BaseGridColumn Key="LastLoginDate"><PropertyColumn Property="x => x.LastLoginDate" Title="最後登入" Format="yyyy/MM/dd HH:mm" Align="Align.Center" /></BaseGridColumn>
+        <BaseGridColumn Key="actions" Movable="false">
+            <TemplateColumn Title="操作" Align="Align.Center" Context="user">
+                <BaseButton Text="編輯" AccessKey="" Icon="BaseIcon.Edit" OnClick="() => EditAsync(user)" />
+                <BaseButton Text="刪除" AccessKey="" Kind="BaseButtonKind.Danger" Icon="BaseIcon.Delete" OnClick="() => DeleteAsync(user)" />
+            </TemplateColumn>
+        </BaseGridColumn>
     </Columns>
 </BaseDataGrid>
 
@@ -62,9 +66,15 @@
 
     private UserQuery query = new();
     private List<UserDto> users = new();
+    // 清單的欄位順序與欄寬依帳號記在瀏覽器
+    private string? gridKey;
     private bool loading;
 
-    protected override Task OnInitializedAsync() => SearchAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        gridKey = "users:" + (await AuthenticationState).User.FindFirstValue(ClaimTypes.Name);
+        await SearchAsync();
+    }
 
     private async Task SearchAsync()
     {

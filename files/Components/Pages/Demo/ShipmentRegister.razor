@@ -114,21 +114,23 @@
                 OnUpload="ImportAsync" />
 
 <div class="section-title">已登記清單</div>
-<BaseDataGrid Items="records" PageSize="10" ColumnWidths="60px 100px 1fr 120px 2fr 110px 60px 90px 110px 70px 110px">
+<BaseDataGrid Items="records" PageSize="10" ColumnWidths="60px 100px 1fr 120px 2fr 110px 60px 90px 110px 70px 110px" StateKey="demo-shipment">
     <Columns>
-        <PropertyColumn Property="x => x.No" Title="編號" Align="Align.Center" />
-        <TemplateColumn Title="寄件日期" Align="Align.Center" Context="r">@BaseDateFormat.ToRoc(r.ShipDate)</TemplateColumn>
-        <PropertyColumn Property="x => x.ReceiverName" Title="收件人" />
-        <PropertyColumn Property="x => x.ReceiverMobile" Title="手機" />
-        <PropertyColumn Property="x => x.ReceiverAddress" Title="收件地址" />
-        <PropertyColumn Property="x => x.MailTypeText" Title="郵件種類" />
-        <PropertyColumn Property="x => x.Quantity" Title="件數" Align="Align.End" />
-        <TemplateColumn Title="重量" Align="Align.End" Context="r">@BaseNumberFormat.Format(r.WeightKg, 3)</TemplateColumn>
-        <TemplateColumn Title="保價金額" Align="Align.End" Context="r">@BaseNumberFormat.Format(r.InsuredAmount, 0)</TemplateColumn>
-        <PropertyColumn Property="x => x.Source" Title="來源" Align="Align.Center" />
-        <TemplateColumn Title="操作" Align="Align.Center" Context="r">
-            <BaseButton Text="刪除" AccessKey="" Kind="BaseButtonKind.Danger" Icon="BaseIcon.Delete" OnClick="() => DeleteAsync(r)" />
-        </TemplateColumn>
+        <BaseGridColumn Key="No"><PropertyColumn Property="x => x.No" Title="編號" Align="Align.Center" /></BaseGridColumn>
+        <BaseGridColumn Key="寄件日期"><TemplateColumn Title="寄件日期" Align="Align.Center" Context="r">@BaseDateFormat.ToRoc(r.ShipDate)</TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="ReceiverName"><PropertyColumn Property="x => x.ReceiverName" Title="收件人" /></BaseGridColumn>
+        <BaseGridColumn Key="ReceiverMobile"><PropertyColumn Property="x => x.ReceiverMobile" Title="手機" /></BaseGridColumn>
+        <BaseGridColumn Key="ReceiverAddress"><PropertyColumn Property="x => x.ReceiverAddress" Title="收件地址" /></BaseGridColumn>
+        <BaseGridColumn Key="MailTypeText"><PropertyColumn Property="x => x.MailTypeText" Title="郵件種類" /></BaseGridColumn>
+        <BaseGridColumn Key="Quantity"><PropertyColumn Property="x => x.Quantity" Title="件數" Align="Align.End" /></BaseGridColumn>
+        <BaseGridColumn Key="重量"><TemplateColumn Title="重量" Align="Align.End" Context="r">@BaseNumberFormat.Format(r.WeightKg, 3)</TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="保價金額"><TemplateColumn Title="保價金額" Align="Align.End" Context="r">@BaseNumberFormat.Format(r.InsuredAmount, 0)</TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="Source"><PropertyColumn Property="x => x.Source" Title="來源" Align="Align.Center" /></BaseGridColumn>
+        <BaseGridColumn Key="actions" Movable="false">
+            <TemplateColumn Title="操作" Align="Align.Center" Context="r">
+                <BaseButton Text="刪除" AccessKey="" Kind="BaseButtonKind.Danger" Icon="BaseIcon.Delete" OnClick="() => DeleteAsync(r)" />
+            </TemplateColumn>
+        </BaseGridColumn>
     </Columns>
 </BaseDataGrid>
 

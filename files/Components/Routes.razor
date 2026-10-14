@@ -2,7 +2,15 @@
     <Found Context="routeData">
         <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)">
             <NotAuthorized>
-                <RedirectToLogin />
+                @* 已登入但沒有權限 (例如頁面限定角色)：顯示訊息，不導向登入頁 (避免登入頁又導回來形成循環) *@
+                @if (context.User.Identity?.IsAuthenticated == true)
+                {
+                    <div class="msg msg-error">沒有使用此功能的權限</div>
+                }
+                else
+                {
+                    <RedirectToLogin />
+                }
             </NotAuthorized>
         </AuthorizeRouteView>
     </Found>

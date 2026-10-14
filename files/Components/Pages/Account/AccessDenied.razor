@@ -1,0 +1,12 @@
+@page "/Account/AccessDenied"
+
+@*
+    沒有權限 (Cookie 驗證的 AccessDeniedPath)：已登入但開啟沒有權限的功能時顯示
+    不可導回登入頁，否則登入頁會再導回原網址形成循環
+*@
+
+<PageTitle>沒有權限 - 使用者管理系統</PageTitle>
+<SectionContent SectionName="breadcrumb">沒有權限</SectionContent>
+
+<div class="msg msg-error">沒有使用此功能的權限</div>
+<p><a href="/">回首頁</a></p>

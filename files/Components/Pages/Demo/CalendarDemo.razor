@@ -21,17 +21,19 @@
               OnDateClick="AddAsync" OnEventClick="EditAsync" />
 
 <div class="section-title">本月事件</div>
-<BaseDataGrid Items="MonthRecords" Loading="loading" ColumnWidths="200px 1fr 210px" EmptyText="本月沒有事件">
+<BaseDataGrid Items="MonthRecords" Loading="loading" ColumnWidths="200px 1fr 210px" StateKey="demo-calendar" EmptyText="本月沒有事件">
     <ToolBarContent>
         <BaseButton Text="新增" Kind="BaseButtonKind.Primary" Icon="BaseIcon.Add" OnClick="() => AddAsync(selectedDate ?? DateTime.Today)" />
     </ToolBarContent>
     <Columns>
-        <TemplateColumn Title="日期" Context="r">@DateText(r.Model)</TemplateColumn>
-        <PropertyColumn Property="r => r.Model.Title" Title="標題" />
-        <TemplateColumn Title="操作" Align="Align.Center" Context="r">
-            <BaseButton Text="編輯" AccessKey="" Icon="BaseIcon.Edit" OnClick="() => EditRecordAsync(r.PKey)" />
-            <BaseButton Text="刪除" AccessKey="" Kind="BaseButtonKind.Danger" Icon="BaseIcon.Delete" OnClick="() => DeleteAsync(r)" />
-        </TemplateColumn>
+        <BaseGridColumn Key="日期"><TemplateColumn Title="日期" Context="r">@DateText(r.Model)</TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="Title"><PropertyColumn Property="r => r.Model.Title" Title="標題" /></BaseGridColumn>
+        <BaseGridColumn Key="actions" Movable="false">
+            <TemplateColumn Title="操作" Align="Align.Center" Context="r">
+                <BaseButton Text="編輯" AccessKey="" Icon="BaseIcon.Edit" OnClick="() => EditRecordAsync(r.PKey)" />
+                <BaseButton Text="刪除" AccessKey="" Kind="BaseButtonKind.Danger" Icon="BaseIcon.Delete" OnClick="() => DeleteAsync(r)" />
+            </TemplateColumn>
+        </BaseGridColumn>
     </Columns>
 </BaseDataGrid>
 

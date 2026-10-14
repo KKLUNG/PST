@@ -91,18 +91,20 @@
 </EditForm>
 
 <div class="section-title">已儲存的資料（CMSData，PageName = @ComponentDemoForm.CmsPageName）</div>
-<BaseDataGrid Items="saved" PageSize="5" ColumnWidths="150px 150px 1fr 1fr 140px 140px 200px" EmptyText="尚無資料，填寫上方表單後按「儲存」">
+<BaseDataGrid Items="saved" PageSize="5" ColumnWidths="150px 150px 1fr 1fr 140px 140px 200px" StateKey="gallery-saved" EmptyText="尚無資料，填寫上方表單後按「儲存」">
     <Columns>
-        <TemplateColumn Title="建立時間" Context="r">@r.CreateDate.ToString("yyyy/MM/dd HH:mm:ss")</TemplateColumn>
-        <TemplateColumn Title="修改時間" Context="r">@(r.ModifiedDate?.ToString("yyyy/MM/dd HH:mm:ss") ?? "-")</TemplateColumn>
-        <TemplateColumn Title="帳號" Context="r">@r.Model.UserId</TemplateColumn>
-        <TemplateColumn Title="地址" Context="r">@r.Model.FullAddress</TemplateColumn>
-        <TemplateColumn Title="金額" Align="Align.End" Context="r">@BaseNumberFormat.Format(r.Model.Amount, 2, fixedDecimals: true)</TemplateColumn>
-        <TemplateColumn Title="日期（民國）" Align="Align.Center" Context="r">@BaseDateFormat.ToRoc(r.Model.RocDate)</TemplateColumn>
-        <TemplateColumn Title="操作" Align="Align.Center" Context="r">
-            <BaseButton Text="載入" AccessKey="" Icon="BaseIcon.Edit" OnClick="() => LoadAsync(r.PKey)" />
-            <BaseButton Text="刪除" AccessKey="" Kind="BaseButtonKind.Danger" Icon="BaseIcon.Delete" OnClick="() => DeleteSavedAsync(r.PKey)" />
-        </TemplateColumn>
+        <BaseGridColumn Key="建立時間"><TemplateColumn Title="建立時間" Context="r">@r.CreateDate.ToString("yyyy/MM/dd HH:mm:ss")</TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="修改時間"><TemplateColumn Title="修改時間" Context="r">@(r.ModifiedDate?.ToString("yyyy/MM/dd HH:mm:ss") ?? "-")</TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="帳號"><TemplateColumn Title="帳號" Context="r">@r.Model.UserId</TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="地址"><TemplateColumn Title="地址" Context="r">@r.Model.FullAddress</TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="金額"><TemplateColumn Title="金額" Align="Align.End" Context="r">@BaseNumberFormat.Format(r.Model.Amount, 2, fixedDecimals: true)</TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="日期（民國）"><TemplateColumn Title="日期（民國）" Align="Align.Center" Context="r">@BaseDateFormat.ToRoc(r.Model.RocDate)</TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="actions" Movable="false">
+            <TemplateColumn Title="操作" Align="Align.Center" Context="r">
+                <BaseButton Text="載入" AccessKey="" Icon="BaseIcon.Edit" OnClick="() => LoadAsync(r.PKey)" />
+                <BaseButton Text="刪除" AccessKey="" Kind="BaseButtonKind.Danger" Icon="BaseIcon.Delete" OnClick="() => DeleteSavedAsync(r.PKey)" />
+            </TemplateColumn>
+        </BaseGridColumn>
     </Columns>
 </BaseDataGrid>
 

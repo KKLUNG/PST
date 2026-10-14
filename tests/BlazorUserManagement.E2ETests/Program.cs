@@ -205,6 +205,85 @@ await WaitCount("3");
 Check("資料庫中 test1 已刪除", Convert.ToInt32(Sql($"SELECT COUNT(*) FROM Users WHERE UserId={id}")) == 0);
 Check("清單回到 3 筆", await Count() == "3", await Count());
 
+Console.WriteLine("[5-1] 清單像 Excel：拖拉調整欄位順序、拖拉調整欄寬、記在瀏覽器");
+ILocator HeaderCell(string title) => page.Locator("table.base-grid th", new() { HasText = title }).First;
+async Task<List<string>> HeaderTitles() =>
+    (await page.Locator("table.base-grid th").AllInnerTextsAsync()).Select(t => t.Trim()).Where(t => t.Length > 0).ToList();
+async Task<float> HeaderWidth(string title) => (await HeaderCell(title).BoundingBoxAsync())!.Width;
+// 拖拉表頭右側邊界調整欄寬：右邊相鄰欄跟著縮放，清單永遠填滿、右邊界不動
+async Task DragBorder(string title, int dx)
+{
+    var box = (await HeaderCell(title).Locator(".base-grid-resizer").BoundingBoxAsync())!;
+    var (x, y) = (box.X + box.Width / 2, box.Y + box.Height / 2);
+    await page.Mouse.MoveAsync(x, y);
+    await page.Mouse.DownAsync();
+    await page.Mouse.MoveAsync(x + dx / 2f, y, new() { Steps = 5 });
+    await page.Mouse.MoveAsync(x + dx, y, new() { Steps = 5 });
+    await page.Mouse.UpAsync();
+}
+// 最後一欄的右緣 = 清單外框的內緣，且沒有水平捲軸
+Task<bool> FillsWidth() => page.EvaluateAsync<bool>(@"() => {
+    const s = document.querySelector('.base-grid-scroll');
+    const ths = s.querySelectorAll('table.base-grid th');
+    const inner = s.getBoundingClientRect().left + s.clientLeft + s.clientWidth;
+    return Math.abs(ths[ths.length - 1].getBoundingClientRect().right - inner) < 2 && s.scrollWidth <= s.clientWidth + 1;
+}");
+async Task<string> Widths() => string.Join(",", await Task.WhenAll((await HeaderTitles()).Select(async t => Math.Round(await HeaderWidth(t)))));
+Task<string?> SavedGrid(string key) => page.EvaluateAsync<string?>($"() => localStorage.getItem('base-grid:{key}')");
+
+Check("預設順序：帳號、電子郵件…操作", await Eventually(async () => { var h = await HeaderTitles(); return h.Count == 7 && h[0] == "帳號" && h[1] == "電子郵件" && h[^1] == "操作"; }),
+    string.Join(",", await HeaderTitles()));
+Check("預設清單填滿畫面", await FillsWidth(), await Widths());
+await HeaderCell("電子郵件").DragToAsync(HeaderCell("帳號"));
+Check("拖拉表頭：電子郵件移到帳號之前", await Eventually(async () => { var h = await HeaderTitles(); return h[0] == "電子郵件" && h[1] == "帳號"; }), string.Join(",", await HeaderTitles()));
+Check("內容跟著表頭移動", await Eventually(async () =>
+{
+    var cells = await page.Locator("table.base-grid tr", new() { HasText = "admin@company.com" }).First.Locator("td").AllInnerTextsAsync();
+    return cells.Count > 1 && cells[0].Contains("admin@company.com") && cells[1].Trim() == "admin";
+}));
+await HeaderCell("操作").DragToAsync(HeaderCell("電子郵件"));
+Check("操作欄不可移動，固定在最後", await Eventually(async () => (await HeaderTitles())[^1] == "操作"));
+
+// 等上一步的通知訊息消失 (通知浮在清單上方會擋住表頭的邊界)
+await Eventually(async () => await page.Locator(".fluent-toast").CountAsync() == 0, 15000);
+var widthBefore = await HeaderWidth("帳號");
+var neighborBefore = await HeaderWidth("姓名");
+var othersBefore = (await Widths()).Split(',').Skip(3).ToList();
+Check("最後一欄沒有調整欄寬的把手 (右邊界固定)", await HeaderCell("操作").Locator(".base-grid-resizer").CountAsync() == 0);
+await DragBorder("帳號", 30);
+Check("拖拉邊界：帳號加寬、右邊相鄰欄同量變窄 (邊界跟著滑鼠)", await Eventually(async () =>
+    Math.Abs(await HeaderWidth("帳號") - widthBefore - 30) <= 3 && Math.Abs(await HeaderWidth("姓名") - neighborBefore + 30) <= 3),
+    $"{widthBefore}/{neighborBefore} → {await Widths()}");
+Check("其他欄位寬度不變", (await Widths()).Split(',').Skip(3).Zip(othersBefore).All(p => Math.Abs(double.Parse(p.First) - double.Parse(p.Second)) <= 2), await Widths());
+Check("加寬後清單仍填滿 (右邊界不動)", await FillsWidth(), await Widths());
+await DragBorder("帳號", 3000);
+Check("拉到很遠：相鄰欄停在最小寬度，清單仍填滿", await Eventually(async () => await HeaderWidth("姓名") <= 102 && await FillsWidth()), await Widths());
+await DragBorder("帳號", -3000);
+Check("往左拉到底：停在最小寬度，清單仍填滿", await Eventually(async () => await HeaderWidth("帳號") <= 102 && await FillsWidth()), await Widths());
+await DragBorder("帳號", 120);
+Check("調整後出現「重設欄位」", await Eventually(async () => await page.Locator(".base-grid-reset").CountAsync() == 1));
+Check("設定記在瀏覽器 (依帳號)", await Eventually(async () => (await SavedGrid("users:admin") ?? "").Contains("Email")));
+var widthsAfter = await Widths();
+
+await page.ReloadAsync();
+await page.Locator("table.base-grid").WaitForAsync();
+Check("重新整理後仍保留欄位順序", await Eventually(async () => { var h = await HeaderTitles(); return h.Count == 7 && h[0] == "電子郵件" && h[1] == "帳號"; }, 8000), string.Join(",", await HeaderTitles()));
+Check("重新整理後仍保留欄寬、清單填滿", await Eventually(async () =>
+    (await Widths()).Split(',').Zip(widthsAfter.Split(',')).All(p => Math.Abs(double.Parse(p.First) - double.Parse(p.Second)) <= 3) && await FillsWidth()),
+    $"{widthsAfter} / {await Widths()}");
+await page.ScreenshotAsync(new() { Path = Path.Combine(shotDir, "grid-columns.png") });
+await page.SetViewportSizeAsync(1100, 900);
+Check("縮小視窗後清單仍填滿", await Eventually(FillsWidth), await Widths());
+await page.SetViewportSizeAsync(1300, 900);
+await page.Locator(".base-grid-reset").ClickAsync();
+Check("重設欄位：回到預設順序與欄寬", await Eventually(async () => (await HeaderTitles())[0] == "帳號" && Math.Abs(await HeaderWidth("帳號") - widthBefore) < 3),
+    $"{string.Join(",", await HeaderTitles())} / {await HeaderWidth("帳號")}");
+Check("重設後清單填滿", await FillsWidth(), await Widths());
+Check("重設後清除瀏覽器的設定", await SavedGrid("users:admin") is null);
+// 再調整一次，留給 [10] 確認換人登入時各自記住
+await HeaderCell("電子郵件").DragToAsync(HeaderCell("帳號"));
+Check("admin 的欄位順序已保存", await Eventually(async () => (await SavedGrid("users:admin") ?? "").Contains("Email")));
+
 Console.WriteLine("[6] 底層元件展示頁");
 await page.GetByRole(AriaRole.Link, new() { Name = "底層元件展示" }).ClickAsync();
 await page.WaitForURLAsync($"{BaseUrl}/dev/components");
@@ -658,6 +737,8 @@ await Field("帳號").WaitForAsync();
 await page.WaitForTimeoutAsync(800);
 Check("user1：查詢欄位不顯示資料庫欄位", await page.Locator(".base-field-dbinfo").CountAsync() == 0);
 Check("user1：麵包屑不顯示程式檔名", await page.Locator(".sys-page-file").CountAsync() == 0);
+Check("user1：清單是預設順序 (欄位設定依帳號各自記住)", await Eventually(async () => (await HeaderTitles())[0] == "帳號") && await SavedGrid("users:user1") is null,
+    string.Join(",", await HeaderTitles()));
 await page.GotoAsync($"{BaseUrl}/demo/calendar");
 await CalDay(day20).ClickAsync();
 var userDlg = Dialog();
@@ -666,6 +747,11 @@ await page.WaitForTimeoutAsync(800);
 Check("user1：對話框不顯示資料庫欄位與程式檔名",
     await userDlg.Locator(".base-field-dbinfo").CountAsync() == 0 && await userDlg.Locator(".base-dev-file").CountAsync() == 0);
 await Button("取消(N)", userDlg).ClickAsync();
+
+Console.WriteLine("[11] 沒有權限");
+await page.GotoAsync($"{BaseUrl}/Account/AccessDenied");
+Check("沒有權限頁面顯示訊息，不導回登入頁", page.Url.EndsWith("/Account/AccessDenied")
+    && (await page.Locator(".msg-error").InnerTextAsync()).Contains("沒有使用此功能的權限"), page.Url);
 
 Console.WriteLine($"== 通過 {pass}，失敗 {fail} ==");
 return fail == 0 ? 0 : 1;
