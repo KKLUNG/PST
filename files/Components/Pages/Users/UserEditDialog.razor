@@ -2,6 +2,7 @@
 @implements IDialogContentComponent<UserEditArgs>
 @inject UserService UserService
 @inject BaseNotifier Notifier
+@inject OfficeService OfficeService
 
 @if (loaded)
 {
@@ -15,7 +16,19 @@
         <BaseField Label="姓名">
             <BaseTextBox @bind-Value="model.FullName" />
         </BaseField>
-        <BaseField Label="狀態">
+        <BaseField Label="所屬單位">
+            <BaseSelect @bind-Value="model.OfficeId" Options="officeOptions" AllText="－ 未設定 －" />
+        </BaseField>
+        <BaseField Label="角色" ColSpan="2" DbInfo="USER_ROLE：ROLE_CODE">
+            <div class="pickup-item">
+                @foreach (var (code, name) in AppRoles.All)
+                {
+                    <BaseCheckBox Value="@model.Roles.Contains(code)" ValueChanged="value => ChangeRole(code, value)" Label="@name" />
+                }
+            </div>
+            <span class="text-muted">受理、派工、收件人員必須設定所屬單位；收件人員須屬於責任局底下的單位。變更後，該使用者重新登入才會生效</span>
+        </BaseField>
+        <BaseField Label="狀態" ColSpan="2">
             <BaseCheckBox @bind-Value="model.IsActive" Label="啟用此使用者" />
         </BaseField>
         <BaseField Label="@(IsEditMode ? "新密碼" : "密碼")" Required="@(!IsEditMode)" ColSpan="2">
@@ -41,9 +54,11 @@
 
     private UserCreateEditRequest model = new();
     private bool loaded;
+    private List<BaseOption<int?>> officeOptions = [];
 
     protected override async Task OnInitializedAsync()
     {
+        officeOptions = await OfficeService.GetOfficeOptionsAsync();
         if (IsEditMode)
         {
             try
@@ -55,6 +70,8 @@
                     Email = user.Email,
                     FullName = user.FullName,
                     IsActive = user.IsActive,
+                    OfficeId = user.OfficeId,
+                    Roles = user.Roles.ToList(),
                 };
             }
             catch (InvalidOperationException)
@@ -66,6 +83,12 @@
         }
 
         loaded = true;
+    }
+
+    private void ChangeRole(string code, bool selected)
+    {
+        if (selected) model.Roles.Add(code);
+        else model.Roles.Remove(code);
     }
 
     private async Task<bool> SaveAsync()

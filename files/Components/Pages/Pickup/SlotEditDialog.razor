@@ -1,0 +1,50 @@
+@* 收件時段對話框 *@
+@inherits PickupPage
+@implements IDialogContentComponent<SlotEditArgs>
+
+<BaseFormDialog Model="model" OnSave="SaveAsync">
+    <BaseField Label="名稱" Required="true">
+        <BaseTextBox @bind-Value="model.SlotName" MaxLength="20" AutoNext="false" />
+    </BaseField>
+    <BaseField Label="順序">
+        <BaseNumeric @bind-Value="model.SortOrder" IntegerDigits="3" Min="0" Width="90px" />
+    </BaseField>
+    <BaseField Label="開始時間" Required="true">
+        <BaseTextBox @bind-Value="model.StartTime" MaxLength="5" Placeholder="09:00" Width="100px" />
+    </BaseField>
+    <BaseField Label="結束時間" Required="true">
+        <BaseTextBox @bind-Value="model.EndTime" MaxLength="5" Placeholder="12:00" Width="100px" />
+    </BaseField>
+    <BaseField Label="狀態" ColSpan="2">
+        <BaseCheckBox @bind-Value="model.IsActive" Label="啟用（停用後不可選用，既有預約不受影響）" />
+    </BaseField>
+</BaseFormDialog>
+
+@code {
+    [Parameter] public SlotEditArgs Content { get; set; } = default!;
+
+    private SlotForm model = new();
+
+    protected override Task LoadAsync()
+    {
+        if (Content.Slot is { } slot)
+        {
+            model = new SlotForm
+            {
+                SlotId = slot.SlotId,
+                SlotName = slot.SlotName,
+                StartTime = slot.StartTime.ToString("HH:mm"),
+                EndTime = slot.EndTime.ToString("HH:mm"),
+                SortOrder = slot.SortOrder,
+                IsActive = slot.IsActive,
+            };
+        }
+        return Task.CompletedTask;
+    }
+
+    private Task<bool> SaveAsync() => TryAsync(async () =>
+    {
+        await Offices.SaveSlotAsync(Actor, model);
+        Notifier.Success($"時段「{model.SlotName}」已儲存");
+    });
+}

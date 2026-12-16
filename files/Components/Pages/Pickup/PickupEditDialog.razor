@@ -1,0 +1,150 @@
+@* 預約登記／修改對話框：Content.Row 有值為修改，null 為新增 *@
+@inherits PickupPage
+@implements IDialogContentComponent<PickupEditArgs>
+
+@if (model is not null)
+{
+    <BaseFormDialog Model="model" OnSave="SaveAsync">
+        <BaseField Label="聯絡人" Required="true">
+            <BaseTextBox @bind-Value="model.ContactName" MaxLength="50" AutoNext="false" />
+        </BaseField>
+        <BaseField Label="手機" Required="true">
+            <BaseMobile @bind-Value="model.Mobile" />
+        </BaseField>
+        <BaseField Label="市話" ColSpan="2">
+            <BaseTelephone @bind-Value="model.Tel" />
+        </BaseField>
+        <BaseField Label="收件地址" Required="true" ColSpan="2">
+            <BaseAddress County="@model.County" CountyChanged="CountyChangedAsync" CountyExpression="() => model.County"
+                         District="@model.District" DistrictChanged="DistrictChangedAsync" DistrictExpression="() => model.District"
+                         @bind-ZipCode="model.ZipCode" @bind-Detail="model.AddressDetail" />
+            <span class="text-muted">
+                @if (string.IsNullOrEmpty(model.District))
+                {
+                    <text>負責單位由縣市與鄉鎮市區決定</text>
+                }
+                else if (office is null)
+                {
+                    <span class="pickup-warning">此地區沒有負責單位，不提供到府收件</span>
+                }
+                else
+                {
+                    <text>負責單位：@office.OfficeName</text>
+                }
+            </span>
+        </BaseField>
+        <BaseField Label="收件日期" Required="true">
+            <BaseDatePicker @bind-Value="model.PickupDate" Roc="true" Min="minDate" Max="maxDate" />
+            <span class="text-muted">@dateHint</span>
+        </BaseField>
+        <BaseField Label="時段" Required="true">
+            <BaseSelect @bind-Value="model.SlotId" Options="slotOptions" />
+        </BaseField>
+        <BaseField Label="郵件" Required="true" ColSpan="2">
+            <div class="pickup-items">
+                @foreach (var item in model.Items)
+                {
+                    <div class="pickup-item" @key="item">
+                        <BaseParameterSelect @bind-Value="item.MailType" SetItem="@PickupRules.MailTypeSetItem" ShowCode="false" Width="140px" />
+                        <BaseNumeric @bind-Value="item.Quantity" IntegerDigits="4" Min="1" Width="90px" Placeholder="件數" />
+                        <span>件，單件約</span>
+                        <BaseNumeric @bind-Value="item.EstUnitWeightKg" IntegerDigits="2" DecimalDigits="3" Min="0" Max="PickupRules.MaxUnitWeightKg" Width="100px" Placeholder="重量" />
+                        <span>公斤</span>
+                        @if (model.Items.Count > 1)
+                        {
+                            <BaseButton Text="移除" AccessKey="" OnClick="() => model.Items.Remove(item)" />
+                        }
+                    </div>
+                }
+                <FluentValidationMessage For="() => model.Items" Class="base-validation-message" />
+                <div>
+                    <BaseButton Text="增加一項" AccessKey="" Icon="BaseIcon.Add" OnClick="() => model.Items.Add(new PickupItemForm())" />
+                    <span class="text-muted">單件不可超過 @PickupRules.MaxUnitWeightKg.ToString("0") 公斤；報值、保價、代收貨款、快捷及國際郵件不受理</span>
+                </div>
+            </div>
+        </BaseField>
+        <BaseField Label="備註" ColSpan="2">
+            <BaseTextArea @bind-Value="model.Remark" MaxLength="200" Rows="2" />
+        </BaseField>
+    </BaseFormDialog>
+}
+
+@code {
+    [Parameter] public PickupEditArgs Content { get; set; } = default!;
+
+    private PickupForm? model;
+    private PostOffice? office;
+    private List<BaseOption<int?>> slotOptions = [];
+    private DateTime minDate;
+    private DateTime maxDate;
+    private string dateHint = string.Empty;
+
+    protected override async Task LoadAsync()
+    {
+        slotOptions = await Offices.GetSlotOptionsAsync();
+
+        var calendar = await Offices.GetCalendarAsync();
+        minDate = calendar.NextWorkday(Pickups.Today);
+        maxDate = calendar.NextWorkday(Pickups.Today, PickupRules.BookingWorkdays);
+        dateHint = $"可預約 {BaseDateFormat.ToRoc(minDate)}、{BaseDateFormat.ToRoc(maxDate)}";
+
+        if (Content.Row is not { } row)
+        {
+            model = new PickupForm { PickupDate = minDate };
+            return;
+        }
+
+        // 原本的日期可能早於可預約範圍，修改其他欄位時仍可保留
+        minDate = row.PickupDate < minDate ? row.PickupDate : minDate;
+        if (slotOptions.All(o => o.Value != row.SlotId))
+        {
+            slotOptions.Add(new BaseOption<int?>(row.SlotId, $"{row.SlotName}（已停用）"));
+        }
+
+        model = new PickupForm
+        {
+            ContactName = row.ContactName,
+            Mobile = row.Mobile,
+            Tel = row.Tel,
+            County = row.County,
+            District = row.District,
+            ZipCode = row.ZipCode,
+            AddressDetail = row.AddressDetail,
+            PickupDate = row.PickupDate,
+            SlotId = row.SlotId,
+            Remark = row.Remark,
+            RowVersion = row.RowVersion,
+            Items = row.Items.Select(i => new PickupItemForm { MailType = i.MailType, Quantity = i.Quantity, EstUnitWeightKg = i.EstUnitWeightKg }).ToList(),
+        };
+        await FindOfficeAsync();
+    }
+
+    private Task CountyChangedAsync(string? county)
+    {
+        model!.County = county;
+        return FindOfficeAsync();
+    }
+
+    private Task DistrictChangedAsync(string? district)
+    {
+        model!.District = district;
+        return FindOfficeAsync();
+    }
+
+    private async Task FindOfficeAsync() =>
+        office = string.IsNullOrEmpty(model!.District) ? null : await Offices.FindByAreaAsync(model.County, model.District);
+
+    private Task<bool> SaveAsync() => TryAsync(async () =>
+    {
+        if (Content.Row is { } row)
+        {
+            await Pickups.UpdateAsync(Actor, row.PickupId, model!);
+            Notifier.Success($"預約 {row.PickupNo} 已修改");
+        }
+        else
+        {
+            var pickupNo = await Pickups.CreateAsync(Actor, model!);
+            Notifier.Success($"已登記，預約編號 {pickupNo}");
+        }
+    });
+}

@@ -1,0 +1,53 @@
+@* 郵局資料對話框：Content.Office.OfficeId 為 0 時新增單位 *@
+@inherits PickupPage
+@implements IDialogContentComponent<OfficeEditArgs>
+
+<BaseFormDialog Model="model" OnSave="SaveAsync">
+    @if (Content.ParentName is not null)
+    {
+        <BaseField Label="責任局" ColSpan="2">@Content.ParentName</BaseField>
+    }
+    <BaseField Label="局號" Required="true">
+        <BaseTextBox @bind-Value="model.OfficeCode" MaxLength="10" AutoNext="false" />
+    </BaseField>
+    <BaseField Label="名稱" Required="true">
+        <BaseTextBox @bind-Value="model.OfficeName" MaxLength="50" AutoNext="false" />
+    </BaseField>
+    <BaseField Label="電話" ColSpan="2">
+        <BaseTextBox @bind-Value="model.Tel" MaxLength="30" AutoNext="false" Width="240px" />
+    </BaseField>
+    <BaseField Label="地址" ColSpan="2">
+        <BaseTextBox @bind-Value="model.Address" MaxLength="200" AutoNext="false" />
+    </BaseField>
+    <BaseField Label="狀態" ColSpan="2">
+        <BaseCheckBox @bind-Value="model.IsActive" Label="啟用（停用後，轄區內不可再登記新預約；已登記的仍可處理）" />
+    </BaseField>
+</BaseFormDialog>
+
+@code {
+    [Parameter] public OfficeEditArgs Content { get; set; } = default!;
+
+    private OfficeForm model = new();
+
+    protected override Task LoadAsync()
+    {
+        var office = Content.Office;
+        model = new OfficeForm
+        {
+            OfficeId = office.OfficeId,
+            ParentOfficeId = office.ParentOfficeId,
+            OfficeCode = office.OfficeCode,
+            OfficeName = office.OfficeName,
+            Tel = office.Tel,
+            Address = office.Address,
+            IsActive = office.IsActive,
+        };
+        return Task.CompletedTask;
+    }
+
+    private Task<bool> SaveAsync() => TryAsync(async () =>
+    {
+        await Offices.SaveOfficeAsync(Actor, model);
+        Notifier.Success($"「{model.OfficeName}」已儲存");
+    });
+}

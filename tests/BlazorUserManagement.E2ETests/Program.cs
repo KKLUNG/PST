@@ -1,6 +1,6 @@
 // 瀏覽器端對端測試：以 Edge 實際操作 Blazor 互動畫面，並直接查詢資料庫確認結果
 // 由 tests/run-e2e.ps1 執行 (會先重設 LocalDB 測試資料庫 BlazorUserManagement_E2E 並啟動系統)
-// 參數：[截圖資料夾]；環境變數 E2E_BASE_URL、E2E_DB 可覆寫網址與連線字串
+// 參數：[截圖資料夾] [--pickup 只執行到府收件流程，需先載入試跑資料]；環境變數 E2E_BASE_URL、E2E_DB 可覆寫網址與連線字串
 using Microsoft.Data.SqlClient;
 using Microsoft.Playwright;
 
@@ -9,7 +9,8 @@ Console.OutputEncoding = System.Text.Encoding.UTF8;
 var BaseUrl = Environment.GetEnvironmentVariable("E2E_BASE_URL") ?? "http://localhost:5199";
 var Db = Environment.GetEnvironmentVariable("E2E_DB")
     ?? @"Server=(localdb)\MSSQLLocalDB;Database=BlazorUserManagement_E2E;Integrated Security=true;TrustServerCertificate=true;";
-var shotDir = args.Length > 0 ? args[0] : Path.Combine(Path.GetTempPath(), "pst-e2e-shots");
+var pickupOnly = args.Contains("--pickup");
+var shotDir = args.FirstOrDefault(a => !a.StartsWith("--")) ?? Path.Combine(Path.GetTempPath(), "pst-e2e-shots");
 Directory.CreateDirectory(shotDir);
 int pass = 0, fail = 0;
 
@@ -78,6 +79,14 @@ async Task<bool> Eventually(Func<Task<bool>> condition, int timeoutMs = 4000)
     }
 }
 Task<bool> ValuesHave(string text) => Eventually(async () => (await GalleryValues()).Contains(text));
+
+// 到府收件預約派工：試跑資料會增加使用者，所以在既有測試之後另外執行
+if (pickupOnly)
+{
+    await new PickupFlow(browser, BaseUrl, shotDir, Check, Sql).RunAsync();
+    Console.WriteLine($"== 通過 {pass}，失敗 {fail} ==");
+    return fail == 0 ? 0 : 1;
+}
 
 Console.WriteLine("[1] 登入");
 await page.GotoAsync($"{BaseUrl}/users");
@@ -720,7 +729,7 @@ Check("元件展示頁有行事曆 (42 格、範例事件)", await Eventually(as
 Console.WriteLine("[9] 選單與登出");
 await page.GetByRole(AriaRole.Link, new() { Name = "首頁" }).ClickAsync();
 await page.WaitForURLAsync($"{BaseUrl}/");
-Check("首頁顯示登入資訊", await Eventually(async () => (await page.Locator(".sys-main").InnerTextAsync()).Contains("系統管理員")));
+Check("首頁顯示今日收件看板", await Eventually(async () => (await page.Locator(".sys-main").InnerTextAsync()).Contains("今日收件")));
 Check("選單反白目前頁面", await Eventually(async () => await page.Locator(".tree-leaf a.active").InnerTextAsync() == "首頁"));
 await page.GetByRole(AriaRole.Button, new() { Name = "登出" }).ClickAsync();
 await page.WaitForURLAsync($"{BaseUrl}/Account/Login");
@@ -728,10 +737,24 @@ Check("登出後回到登入頁", page.Url == $"{BaseUrl}/Account/Login");
 await page.GotoAsync($"{BaseUrl}/users");
 Check("登出後無法進入 /users", page.Url.Contains("/Account/Login"), page.Url);
 
-Console.WriteLine("[10] 一般使用者看不到開發資訊");
-await page.Locator("input[autocomplete=username]").FillAsync("user1");
-await page.Locator("input[type=password]").FillAsync("admin123");
-await page.GetByRole(AriaRole.Button, new() { Name = "登入(L)" }).ClickAsync();
+Console.WriteLine("[10] 沒有角色的使用者、一般使用者看不到開發資訊");
+async Task LoginUser1Async()
+{
+    await page.Locator("input[autocomplete=username]").FillAsync("user1");
+    await page.Locator("input[type=password]").FillAsync("admin123");
+    await page.GetByRole(AriaRole.Button, new() { Name = "登入(L)" }).ClickAsync();
+}
+await LoginUser1Async();
+await page.Locator(".msg-error").WaitForAsync();
+Check("沒有角色的使用者不可使用使用者維護", (await page.Locator(".msg-error").InnerTextAsync()).Contains("沒有使用此功能的權限"), page.Url);
+await page.GotoAsync(BaseUrl);
+Check("首頁提示尚未設定角色", await Eventually(async () => (await page.Locator(".sys-main").InnerTextAsync()).Contains("尚未設定角色")));
+Check("選單只有首頁", await page.Locator(".tree-leaf").CountAsync() == 1);
+// 設為系統管理員後重新登入：帳號不是 admin，仍看不到開發資訊
+Sql("INSERT INTO USER_ROLE (USER_ID, ROLE_CODE) SELECT UserId, 'Admin' FROM Users WHERE Username = 'user1'");
+await page.GetByRole(AriaRole.Button, new() { Name = "登出" }).ClickAsync();
+await page.GotoAsync($"{BaseUrl}/users");
+await LoginUser1Async();
 await page.WaitForURLAsync($"{BaseUrl}/users");
 await Field("帳號").WaitForAsync();
 await page.WaitForTimeoutAsync(800);

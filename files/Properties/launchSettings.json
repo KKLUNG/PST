@@ -7,6 +7,15 @@
         "ASPNETCORE_ENVIRONMENT": "Development"
       },
       "applicationUrl": "https://localhost:61477;http://localhost:61478"
+    },
+    "到府收件（本機試跑）": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ConnectionStrings__DefaultConnection": "Server=(localdb)\\MSSQLLocalDB;Database=PST_Pickup;Integrated Security=true;TrustServerCertificate=true;"
+      },
+      "applicationUrl": "http://localhost:61480"
     }
   }
 }

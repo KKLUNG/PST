@@ -1,0 +1,72 @@
+@* 改期對話框：已派工或未收成的預約退回待派工 *@
+@using System.ComponentModel.DataAnnotations
+@inherits PickupPage
+@implements IDialogContentComponent<PickupRowArgs>
+
+@* 等時段選項讀取完成才顯示，下拉選單才會帶出原本的時段 *@
+@if (model is not null)
+{
+    <BaseFormDialog Model="model" OnSave="SaveAsync" Columns="1" SaveText="改期">
+        <BaseField Label="預約">@Content.Row.ContactName　@Content.Row.Mobile</BaseField>
+        <BaseField Label="原收件日期">
+            @BaseDateFormat.ToRoc(Content.Row.PickupDate) @Content.Row.SlotName
+            @if (Content.Row.Status == PickupStatus.Failed)
+            {
+                <span>（@PickupResult.NameOf(Content.Row.Result) @Content.Row.ResultRemark）</span>
+            }
+        </BaseField>
+        @if (Content.Row.NeedsCourierNotice)
+        {
+            <BaseField Label="注意"><CourierNotice Row="Content.Row" /></BaseField>
+        }
+        <BaseField Label="新收件日期" Required="true">
+            <BaseDatePicker @bind-Value="model.PickupDate" Roc="true" Min="Pickups.Today" />
+            <span class="text-muted">改期後退回待派工，需重新派工</span>
+        </BaseField>
+        <BaseField Label="時段" Required="true">
+            <BaseSelect @bind-Value="model.SlotId" Options="slotOptions" />
+        </BaseField>
+        <BaseField Label="改期原因">
+            <BaseTextBox @bind-Value="model.Reason" MaxLength="100" AutoNext="false" />
+        </BaseField>
+    </BaseFormDialog>
+}
+
+@code {
+    [Parameter] public PickupRowArgs Content { get; set; } = default!;
+
+    private RescheduleForm? model;
+    private List<BaseOption<int?>> slotOptions = [];
+
+    protected override async Task LoadAsync()
+    {
+        slotOptions = await Offices.GetSlotOptionsAsync();
+        var calendar = await Offices.GetCalendarAsync();
+        model = new RescheduleForm
+        {
+            PickupDate = calendar.NextWorkday(Pickups.Today),
+            SlotId = slotOptions.Any(o => o.Value == Content.Row.SlotId) ? Content.Row.SlotId : null,
+        };
+    }
+
+    private Task<bool> SaveAsync() => TryAsync(async () =>
+    {
+        await Pickups.RescheduleAsync(Actor, Content.Row.PickupId, Content.Row.RowVersion, model!.PickupDate!.Value, model.SlotId!.Value, model.Reason);
+        Notifier.Success($"預約 {Content.Row.PickupNo} 已改期至 {BaseDateFormat.ToRoc(model.PickupDate)}，請重新派工");
+    });
+
+    private class RescheduleForm
+    {
+        [Required(ErrorMessage = "請選擇日期")]
+        [BaseDbColumn("PICKUP_REQUEST", "PICKUP_DATE")]
+        public DateTime? PickupDate { get; set; }
+
+        [Required(ErrorMessage = "請選擇時段")]
+        [BaseDbColumn("PICKUP_REQUEST", "SLOT_ID")]
+        public int? SlotId { get; set; }
+
+        [StringLength(100)]
+        [BaseDbColumn("PICKUP_STATUS_LOG", "REASON")]
+        public string? Reason { get; set; }
+    }
+}

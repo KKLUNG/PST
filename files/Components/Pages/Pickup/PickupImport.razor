@@ -1,0 +1,78 @@
+@page "/pickup/import"
+@attribute [Authorize(Roles = AppRoles.ClerkPages)]
+@inherits PickupPage
+@inject IBaseParameterProvider Parameters
+
+<PageTitle>EZPost 匯入 - 到府收件預約派工系統</PageTitle>
+<SectionContent SectionName="breadcrumb">收件作業 &gt; EZPost 匯入</SectionContent>
+
+<div class="msg msg-error">檔案格式為<strong>暫定</strong>：尚未取得 EZPost 的實際匯出格式，目前以範本檔的欄位試作，取得後再調整。</div>
+
+<BaseFileUpload Accept=".csv" MaxFileSizeMB="5" TemplateUrl="templates/ezpost-sample.csv"
+                Hint="CSV（UTF-8），第一列為標題。任一列有誤時整批不匯入；EZPost 編號已匯入過的也不可重複匯入。"
+                OnUpload="ImportAsync" />
+
+<div class="section-title">欄位說明</div>
+<table class="pickup-table">
+    <thead><tr><th>欄位</th><th>必填</th><th>說明</th></tr></thead>
+    <tbody>
+        @foreach (var (name, required, note) in columns)
+        {
+            <tr><td>@name</td><td>@(required ? "是" : "")</td><td>@note</td></tr>
+        }
+    </tbody>
+</table>
+
+<div class="section-title">匯入後的處理</div>
+<ul class="link-list">
+    <li>匯入的預約進入待派工清單，與人員登記的預約一起派工。</li>
+    <li>負責單位依縣市與鄉鎮市區決定；沒有負責單位的地區無法匯入。</li>
+    <li>民眾若在 EZPost 取消或修改，本系統目前無法得知，須由受理人員另行處理。</li>
+</ul>
+
+@code {
+    private static readonly (string Name, bool Required, string Note)[] columns =
+    [
+        ("EZPost編號", true, "30 字以內，不可重複"),
+        ("收件日期(民國)", true, "yyy/MM/dd，不可早於今天"),
+        ("時段", true, "上午、下午、不指定"),
+        ("聯絡人", true, "50 字以內"),
+        ("手機", true, "09XX-XXXXXX"),
+        ("市話", false, "區碼-號碼#分機"),
+        ("縣市、鄉鎮市區、地址", true, "分成三欄"),
+        ("郵件種類", true, "包裹、便利箱、便利袋"),
+        ("件數", true, "1 以上的整數"),
+        ("單件重量(公斤)", false, "不超過 20"),
+        ("備註", false, "200 字以內，不可包含逗號"),
+    ];
+
+    protected override Task LoadAsync() => Task.CompletedTask;
+
+    private async Task<BaseUploadResult> ImportAsync(IReadOnlyList<BaseUploadFile> files)
+    {
+        var file = files[0];
+        var slots = (await Offices.GetSlotsAsync()).ToDictionary(s => s.SlotName, s => s.SlotId);
+        var mailTypes = (await Parameters.GetOptionsAsync(PickupRules.MailTypeSetItem)).ToDictionary(o => o.Text, o => o.Value);
+
+        var (rows, errors) = EzPostCsvParser.Parse(file.Content, slots, mailTypes);
+        if (errors.Count > 0)
+        {
+            return Fail(file.Name, errors);
+        }
+
+        try
+        {
+            var importErrors = await Pickups.ImportAsync(Actor, rows, file.Name);
+            return importErrors.Count > 0
+                ? Fail(file.Name, importErrors)
+                : BaseUploadResult.Ok($"{file.Name}：已匯入 {rows.Count} 筆，進入待派工清單");
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BaseUploadResult.Fail(ex.Message);
+        }
+    }
+
+    private static BaseUploadResult Fail(string fileName, IReadOnlyList<string> errors) =>
+        BaseUploadResult.Fail([$"{fileName} 有 {errors.Count} 個錯誤，整批未匯入：", .. errors]);
+}

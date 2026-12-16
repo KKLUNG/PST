@@ -1,0 +1,86 @@
+@page "/pickup/calendar"
+@attribute [Authorize(Roles = AppRoles.DispatcherPages)]
+@inherits PickupPage
+
+<PageTitle>收件行事曆 - 到府收件預約派工系統</PageTitle>
+<SectionContent SectionName="breadcrumb">收件作業 &gt; 收件行事曆</SectionContent>
+
+<div class="msg msg-info">每日依狀態顯示筆數（不含已取消），點選日期在下方列出明細。假日標示為紅字，不提供到府收件。</div>
+
+<BaseCalendar Month="month" MonthChanged="ChangeMonthAsync" SelectedDate="selectedDate" Events="events" MaxEventsPerDay="5"
+              IsHoliday="date => !calendar.IsWorkday(date)" OnDateClick="SelectAsync" OnEventClick="e => SelectAsync(e.Start)" />
+
+@if (selectedDate is { } shown)
+{
+    <div class="section-title">@BaseDateFormat.ToRoc(shown) 的預約</div>
+    <BaseDataGrid Items="rows" Loading="Loading" PageSize="20" StateKey="@GridKey("pickup-calendar")" EmptyText="當天沒有預約"
+                  ColumnWidths="150px 80px 100px 115px 1.6fr 1.4fr 95px 100px 1fr">
+        <Columns>
+            <BaseGridColumn Key="PickupNo"><TemplateColumn Title="預約編號" Context="r"><button type="button" class="pickup-link" @onclick="() => ShowDetailAsync(r)">@r.PickupNo</button></TemplateColumn></BaseGridColumn>
+            <BaseGridColumn Key="SlotName"><PropertyColumn Property="r => r.SlotName" Title="時段" Align="Align.Center" /></BaseGridColumn>
+            <BaseGridColumn Key="ContactName"><PropertyColumn Property="r => r.ContactName" Title="聯絡人" /></BaseGridColumn>
+            <BaseGridColumn Key="Mobile"><PropertyColumn Property="r => r.Mobile" Title="手機" /></BaseGridColumn>
+            <BaseGridColumn Key="Address"><PropertyColumn Property="r => r.Address" Title="地址" /></BaseGridColumn>
+            <BaseGridColumn Key="ItemSummary"><PropertyColumn Property="r => r.ItemSummary" Title="郵件" /></BaseGridColumn>
+            <BaseGridColumn Key="Status"><TemplateColumn Title="狀態" Align="Align.Center" Context="r"><PickupStatusTag Status="@r.Status" /></TemplateColumn></BaseGridColumn>
+            <BaseGridColumn Key="CourierName"><PropertyColumn Property="r => r.CourierName" Title="收件人員" /></BaseGridColumn>
+            <BaseGridColumn Key="OfficeName"><PropertyColumn Property="r => r.OfficeName" Title="負責單位" /></BaseGridColumn>
+        </Columns>
+    </BaseDataGrid>
+}
+
+@code {
+    // 與 pickup.css 的狀態標籤顏色一致
+    private static readonly Dictionary<string, string> colors = new()
+    {
+        [PickupStatus.Pending] = "var(--pickup-pending)",
+        [PickupStatus.Assigned] = "var(--pickup-assigned)",
+        [PickupStatus.Collected] = "var(--pickup-collected)",
+        [PickupStatus.Failed] = "var(--pickup-failed)",
+    };
+
+    private DateTime? month;
+    private DateTime? selectedDate;
+    private WorkCalendar calendar = new([]);
+    private IReadOnlyList<BaseCalendarEvent> events = [];
+    private List<PickupRow> rows = [];
+
+    protected override async Task LoadAsync()
+    {
+        if (month is null)
+        {
+            month = new DateTime(Pickups.Today.Year, Pickups.Today.Month, 1);
+            selectedDate = Pickups.Today;
+            calendar = await Offices.GetCalendarAsync();
+        }
+
+        // 月曆前後會顯示相鄰月份的日期
+        var start = month.Value.AddDays(-7);
+        var end = month.Value.AddMonths(1).AddDays(14);
+        var counts = await Pickups.GetDayCountsAsync(Actor, start, end);
+        var holidays = Enumerable.Range(0, (end - start).Days)
+            .Select(i => start.AddDays(i))
+            .Where(d => calendar.NameOf(d) is not null)
+            .Select(d => new BaseCalendarEvent($"holiday-{d:yyyyMMdd}", calendar.NameOf(d)!, d, Color: "var(--danger)"));
+        events = holidays.Concat(counts
+            .Where(c => colors.ContainsKey(c.Status))
+            .OrderBy(c => c.Date).ThenBy(c => colors.Keys.ToList().IndexOf(c.Status))
+            .Select(c => new BaseCalendarEvent(
+                $"{c.Status}-{c.Date:yyyyMMdd}", $"{PickupStatus.NameOf(c.Status)} {c.Requests} 筆", c.Date,
+                Color: colors[c.Status], Tooltip: $"{PickupStatus.NameOf(c.Status)} {c.Requests} 筆，共 {c.Quantity} 件"))).ToList();
+
+        rows = selectedDate is { } date ? await Pickups.GetDayRowsAsync(Actor, date) : [];
+    }
+
+    private Task ChangeMonthAsync(DateTime? value)
+    {
+        month = value;
+        return ReloadAsync();
+    }
+
+    private Task SelectAsync(DateTime date)
+    {
+        selectedDate = date;
+        return ReloadAsync();
+    }
+}

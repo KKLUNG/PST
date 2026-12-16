@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using BlazorUserManagement.Data;
+using BlazorUserManagement.Data.Pickup;
 
 namespace BlazorUserManagement.Services
 {
@@ -31,6 +32,8 @@ namespace BlazorUserManagement.Services
             {
                 await using var context = await _contextFactory.CreateDbContextAsync();
                 var users = await context.Users
+                    .Include(u => u.Roles)
+                    .Include(u => u.Office)
                     .OrderByDescending(u => u.CreatedDate)
                     .ToListAsync();
 
@@ -51,7 +54,10 @@ namespace BlazorUserManagement.Services
             try
             {
                 await using var context = await _contextFactory.CreateDbContextAsync();
-                var user = await context.Users.FindAsync(userId);
+                var user = await context.Users
+                    .Include(u => u.Roles)
+                    .Include(u => u.Office)
+                    .FirstOrDefaultAsync(u => u.UserId == userId);
                 if (user == null)
                 {
                     throw new InvalidOperationException($"使用者ID {userId} 不存在");
@@ -102,6 +108,8 @@ namespace BlazorUserManagement.Services
                     CreatedDate = DateTime.Now
                 };
 
+                await ApplyOfficeAndRolesAsync(context, user, request);
+
                 context.Users.Add(user);
                 await context.SaveChangesAsync();
 
@@ -124,7 +132,7 @@ namespace BlazorUserManagement.Services
             try
             {
                 await using var context = await _contextFactory.CreateDbContextAsync();
-                var user = await context.Users.FindAsync(userId);
+                var user = await context.Users.Include(u => u.Roles).FirstOrDefaultAsync(u => u.UserId == userId);
                 if (user == null)
                 {
                     throw new InvalidOperationException($"使用者ID {userId} 不存在");
@@ -144,6 +152,11 @@ namespace BlazorUserManagement.Services
                     throw new InvalidOperationException($"電子郵件 '{request.Email}' 已被他人使用");
                 }
 
+                if (user.Roles.Any(r => r.RoleCode == AppRoles.Admin) && !(request.IsActive && request.Roles.Contains(AppRoles.Admin)))
+                {
+                    await EnsureOtherAdminAsync(context, userId);
+                }
+
                 // 更新基本資訊
                 user.Username = request.Username.Trim();
                 user.Email = request.Email.Trim();
@@ -156,9 +169,9 @@ namespace BlazorUserManagement.Services
                     user.PasswordHash = _authService.HashPassword(request.Password);
                 }
 
+                await ApplyOfficeAndRolesAsync(context, user, request);
                 user.UpdatedDate = DateTime.Now;
 
-                context.Users.Update(user);
                 await context.SaveChangesAsync();
 
                 _logger.LogInformation($"編輯使用者 '{user.Username}' (ID: {userId}) 成功");
@@ -180,12 +193,27 @@ namespace BlazorUserManagement.Services
             try
             {
                 await using var context = await _contextFactory.CreateDbContextAsync();
-                var user = await context.Users.FindAsync(userId);
+                var user = await context.Users.Include(u => u.Roles).FirstOrDefaultAsync(u => u.UserId == userId);
                 if (user == null)
                 {
                     throw new InvalidOperationException($"使用者ID {userId} 不存在");
                 }
 
+                // 預約與派工紀錄要保留操作人員，有紀錄的使用者只能停用
+                if (await context.PickupRequests.AnyAsync(r => r.CreatedBy == userId) ||
+                    await context.PickupAssignments.AnyAsync(a => a.CourierId == userId || a.AssignedBy == userId || a.SuggestedCourierId == userId) ||
+                    await context.PickupStatusLogs.AnyAsync(l => l.ChangedBy == userId))
+                {
+                    throw new InvalidOperationException("此使用者已有預約或派工紀錄，請改為停用");
+                }
+
+                if (user.Roles.Any(r => r.RoleCode == AppRoles.Admin))
+                {
+                    await EnsureOtherAdminAsync(context, userId);
+                }
+
+                context.UserRoles.RemoveRange(user.Roles);
+                context.CourierAreas.RemoveRange(await context.CourierAreas.Where(a => a.UserId == userId).ToListAsync());
                 context.Users.Remove(user);
                 await context.SaveChangesAsync();
 
@@ -206,16 +234,20 @@ namespace BlazorUserManagement.Services
             try
             {
                 await using var context = await _contextFactory.CreateDbContextAsync();
-                var user = await context.Users.FindAsync(userId);
+                var user = await context.Users.Include(u => u.Roles).FirstOrDefaultAsync(u => u.UserId == userId);
                 if (user == null)
                 {
                     throw new InvalidOperationException($"使用者ID {userId} 不存在");
                 }
 
+                if (user.Roles.Any(r => r.RoleCode == AppRoles.Admin))
+                {
+                    await EnsureOtherAdminAsync(context, userId);
+                }
+
                 user.IsActive = false;
                 user.UpdatedDate = DateTime.Now;
 
-                context.Users.Update(user);
                 await context.SaveChangesAsync();
 
                 _logger.LogInformation($"停用使用者 '{user.Username}' (ID: {userId}) 成功");
@@ -299,6 +331,8 @@ namespace BlazorUserManagement.Services
             {
                 await using var context = await _contextFactory.CreateDbContextAsync();
                 var users = await context.Users
+                    .Include(u => u.Roles)
+                    .Include(u => u.Office)
                     .Where(u => u.Username.Contains(searchTerm) ||
                                 u.Email.Contains(searchTerm) ||
                                 u.FullName.Contains(searchTerm))
@@ -322,7 +356,7 @@ namespace BlazorUserManagement.Services
             try
             {
                 await using var context = await _contextFactory.CreateDbContextAsync();
-                var users = context.Users.AsNoTracking();
+                var users = context.Users.AsNoTracking().Include(u => u.Roles).Include(u => u.Office).AsQueryable();
 
                 if (!string.IsNullOrWhiteSpace(query.Username))
                 {
@@ -344,6 +378,16 @@ namespace BlazorUserManagement.Services
                     users = users.Where(u => u.IsActive == query.IsActive.Value);
                 }
 
+                if (!string.IsNullOrWhiteSpace(query.OfficeName))
+                {
+                    users = users.Where(u => u.Office != null && u.Office.OfficeName.Contains(query.OfficeName.Trim()));
+                }
+
+                if (!string.IsNullOrWhiteSpace(query.RoleCode))
+                {
+                    users = users.Where(u => u.Roles.Any(r => r.RoleCode == query.RoleCode));
+                }
+
                 var result = await users
                     .OrderBy(u => u.UserId)
                     .ToListAsync();
@@ -358,21 +402,61 @@ namespace BlazorUserManagement.Services
         }
 
         /// <summary>
+        /// 檢查並寫入所屬單位與角色；收件人員換單位或取消收件角色時，一併移除不再適用的責任區
+        /// </summary>
+        private static async Task ApplyOfficeAndRolesAsync(ApplicationDbContext context, User user, UserCreateEditRequest request)
+        {
+            var roles = request.Roles.Distinct().ToList();
+            if (roles.Any(code => AppRoles.All.All(r => r.Code != code)))
+            {
+                throw new InvalidOperationException("角色代碼不正確");
+            }
+
+            var office = request.OfficeId is { } officeId ? await context.PostOffices.FindAsync(officeId) : null;
+            if (request.OfficeId is not null && office is null)
+            {
+                throw new InvalidOperationException("找不到指定的所屬單位");
+            }
+
+            if (office is null && roles.Any(code => code != AppRoles.Admin))
+            {
+                throw new InvalidOperationException("受理、派工、收件人員必須設定所屬單位");
+            }
+
+            if (office is { IsCenter: true } && roles.Contains(AppRoles.Courier))
+            {
+                throw new InvalidOperationException("收件人員必須屬於責任局底下的單位，不可直接掛在責任局");
+            }
+
+            user.OfficeId = request.OfficeId;
+            user.Roles.RemoveAll(r => !roles.Contains(r.RoleCode));
+            user.Roles.AddRange(roles.Where(code => user.Roles.All(r => r.RoleCode != code)).Select(code => new UserRole { RoleCode = code }).ToList());
+
+            if (user.UserId != 0)
+            {
+                var keepAreas = roles.Contains(AppRoles.Courier);
+                var removed = await context.CourierAreas
+                    .Where(a => a.UserId == user.UserId)
+                    .Where(a => !keepAreas || !context.OfficeAreas.Any(o => o.County == a.County && o.District == a.District && o.OfficeId == request.OfficeId))
+                    .ToListAsync();
+                context.CourierAreas.RemoveRange(removed);
+            }
+        }
+
+        /// <summary>
+        /// 至少要保留一位啟用中的系統管理員，否則沒有人能維護使用者
+        /// </summary>
+        private static async Task EnsureOtherAdminAsync(ApplicationDbContext context, int userId)
+        {
+            if (!await context.Users.AnyAsync(u => u.UserId != userId && u.IsActive && u.Roles.Any(r => r.RoleCode == AppRoles.Admin)))
+            {
+                throw new InvalidOperationException("這是最後一位啟用中的系統管理員，不可停用、刪除或取消其角色");
+            }
+        }
+
+        /// <summary>
         /// 將 User 轉換為 UserDto
         /// </summary>
-        private UserDto MapToUserDto(User user)
-        {
-            return new UserDto
-            {
-                UserId = user.UserId,
-                Username = user.Username,
-                Email = user.Email,
-                FullName = user.FullName,
-                IsActive = user.IsActive,
-                CreatedDate = user.CreatedDate,
-                UpdatedDate = user.UpdatedDate,
-                LastLoginDate = user.LastLoginDate
-            };
-        }
+        private static UserDto MapToUserDto(User user) => UserDto.From(user);
     }
 }

@@ -1,0 +1,36 @@
+@* 取消預約對話框 *@
+@inherits PickupPage
+@implements IDialogContentComponent<PickupRowArgs>
+
+<BaseFormDialog Model="model" OnSave="SaveAsync" Columns="1" SaveText="確定取消預約">
+    <BaseField Label="聯絡人">@Content.Row.ContactName　@Content.Row.Mobile</BaseField>
+    <BaseField Label="收件日期">@BaseDateFormat.ToRoc(Content.Row.PickupDate) @Content.Row.SlotName</BaseField>
+    @if (Content.Row.NeedsCourierNotice)
+    {
+        <BaseField Label="注意"><CourierNotice Row="Content.Row" /></BaseField>
+    }
+    <BaseField Label="取消原因" Required="true">
+        <BaseTextArea @bind-Value="model.Reason" MaxLength="200" Rows="2" />
+    </BaseField>
+</BaseFormDialog>
+
+@code {
+    [Parameter] public PickupRowArgs Content { get; set; } = default!;
+
+    private readonly CancelForm model = new();
+
+    protected override Task LoadAsync() => Task.CompletedTask;
+
+    private Task<bool> SaveAsync() => TryAsync(async () =>
+    {
+        await Pickups.CancelAsync(Actor, Content.Row.PickupId, Content.Row.RowVersion, model.Reason);
+        Notifier.Success($"預約 {Content.Row.PickupNo} 已取消");
+    });
+
+    private class CancelForm
+    {
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "請填寫取消原因")]
+        [BaseDbColumn("PICKUP_REQUEST", "CANCEL_REASON")]
+        public string? Reason { get; set; }
+    }
+}

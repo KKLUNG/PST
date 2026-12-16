@@ -10,7 +10,7 @@
     因此使用 Blazor 內建的 InputText，而非需要互動模式的 MudBlazor / BaseComponents 元件
 *@
 
-<PageTitle>系統登入 - 使用者管理系統</PageTitle>
+<PageTitle>系統登入 - 到府收件預約派工系統</PageTitle>
 <SectionContent SectionName="breadcrumb">系統登入</SectionContent>
 
 <div class="login-box">
@@ -77,6 +77,7 @@
             new(ClaimTypes.Name, response.User.Username),
             new("FullName", response.User.FullName ?? ""),
         };
+        claims.AddRange(PickupActor.CreateClaims(response.User));
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
 

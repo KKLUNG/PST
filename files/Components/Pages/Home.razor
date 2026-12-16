@@ -1,17 +1,101 @@
 @page "/"
 @attribute [Authorize]
+@inherits BlazorUserManagement.Components.Pages.Pickup.PickupPage
 
-<PageTitle>首頁 - 使用者管理系統</PageTitle>
+<PageTitle>首頁 - 到府收件預約派工系統</PageTitle>
 <SectionContent SectionName="breadcrumb">首頁</SectionContent>
 
-<AuthorizeView>
-    <div class="base-field-grid">
-        <BaseField Label="登入帳號">@context.User.Identity?.Name</BaseField>
-        <BaseField Label="姓名">@context.User.FindFirstValue("FullName")</BaseField>
+@if (Actor is { Roles.Count: 0 })
+{
+    <div class="msg msg-info">您的帳號尚未設定角色，目前沒有可使用的作業，請洽系統管理員。</div>
+}
+else if (dashboard is not null)
+{
+    <div class="section-title">今日收件（@BaseDateFormat.ToRoc(Pickups.Today)）</div>
+    <div class="pickup-tiles">
+        @foreach (var (code, name) in PickupStatus.All.Where(s => s.Code != PickupStatus.Cancelled))
+        {
+            <div class="pickup-tile pickup-tile-@(code.ToLowerInvariant())">
+                <div class="pickup-tile-name">@name</div>
+                <div class="pickup-tile-value">@dashboard.Today.GetValueOrDefault(code)</div>
+            </div>
+        }
     </div>
-</AuthorizeView>
 
-<div class="section-title">系統功能</div>
-<ul class="link-list">
-    <li><a href="users">使用者維護</a>：依帳號、電子郵件、姓名、狀態查詢使用者，並可新增、編輯、刪除</li>
-</ul>
+    <div class="section-title">待處理</div>
+    <ul class="link-list">
+        @if (todos.Count == 0)
+        {
+            <li>目前沒有待處理的項目</li>
+        }
+        @foreach (var todo in todos)
+        {
+            <li><a href="@todo.Url">@todo.Text</a>：<strong class="@(todo.Urgent ? "pickup-warning" : null)">@todo.Count</strong> 筆@(todo.Note is null ? null : $"，{todo.Note}")</li>
+        }
+    </ul>
+
+    <div class="section-title">近期預約筆數</div>
+    <table class="pickup-table pickup-loads">
+        <thead>
+            <tr>
+                <th>收件日期</th>
+                @foreach (var (_, name) in PickupStatus.All)
+                {
+                    <th>@name</th>
+                }
+                <th>合計件數</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var day in dashboard.Days)
+            {
+                var counts = dashboard.Counts.Where(c => c.Date == day).ToList();
+                <tr>
+                    <td>@BaseDateFormat.ToRoc(day)（@("日一二三四五六"[(int)day.DayOfWeek])）</td>
+                    @foreach (var (code, _) in PickupStatus.All)
+                    {
+                        <td class="num">@(counts.FirstOrDefault(c => c.Status == code)?.Requests.ToString() ?? "－")</td>
+                    }
+                    <td class="num">@counts.Where(c => c.Status != PickupStatus.Cancelled).Sum(c => c.Quantity)</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private record Todo(string Text, string Url, int Count, string? Note, bool Urgent);
+
+    private PickupDashboard? dashboard;
+    private List<Todo> todos = [];
+
+    protected override async Task LoadAsync()
+    {
+        dashboard = await Pickups.GetDashboardAsync(Actor);
+        todos = [];
+
+        var pending = dashboard.Counts.Where(c => c.Status == PickupStatus.Pending).Sum(c => c.Requests);
+        if (Actor.IsDispatcher)
+        {
+            Add("待派工", "pickup/dispatch", pending, $"{BaseDateFormat.ToRoc(dashboard.Days[^1])} 以前", false);
+            Add("未收成，待聯絡客戶改期", "pickup/dispatch?status=Failed", dashboard.FailedToHandle, null, true);
+        }
+        if (Actor.IsClerk)
+        {
+            Add("收件日期已過仍未派工", "pickup/requests?status=Pending", dashboard.OverduePending, "請聯絡客戶後修改日期或取消", true);
+        }
+        if (Actor.IsDispatcher || Actor.IsCourier)
+        {
+            Add("今日已派工，待收件", "pickup/list", dashboard.Today.GetValueOrDefault(PickupStatus.Assigned), null, false);
+            Add("收件日期已過仍未登錄結果", "pickup/results", dashboard.UnrecordedResults, null, true);
+        }
+    }
+
+    private void Add(string text, string url, int count, string? note, bool urgent)
+    {
+        if (count > 0)
+        {
+            todos.Add(new Todo(text, url, count, note, urgent));
+        }
+    }
+}

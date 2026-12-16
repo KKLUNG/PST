@@ -1,0 +1,118 @@
+@* 預約明細對話框 (唯讀)：內容、派工紀錄、狀態歷程 *@
+@inherits PickupPage
+@implements IDialogContentComponent<PickupDetailArgs>
+
+@if (detail is { Row: var row })
+{
+    <table class="confirm-table pickup-detail">
+        <tr>
+            <th>狀態</th>
+            <td>
+                <PickupStatusTag Status="@row.Status" />
+                @if (row.CancelReason is not null)
+                {
+                    <span>　原因：@row.CancelReason</span>
+                }
+            </td>
+            <th>負責單位</th>
+            <td>@row.OfficeName</td>
+        </tr>
+        <tr>
+            <th>聯絡人</th>
+            <td>@row.ContactName</td>
+            <th>電話</th>
+            <td>@row.Mobile @(row.Tel is null ? null : $"／{row.Tel}")</td>
+        </tr>
+        <tr>
+            <th>地址</th>
+            <td colspan="3">@row.ZipCode @row.Address</td>
+        </tr>
+        <tr>
+            <th>收件日期</th>
+            <td>@BaseDateFormat.ToRoc(row.PickupDate) @row.SlotName</td>
+            <th>來源</th>
+            <td>@PickupSource.NameOf(row.Source) @row.ExternalNo</td>
+        </tr>
+        <tr>
+            <th>登記</th>
+            <td>@detail.CreatedByName　@Time(detail.CreatedAt)</td>
+            <th>備註</th>
+            <td>@row.Remark</td>
+        </tr>
+    </table>
+
+    <div class="section-title">郵件</div>
+    <table class="pickup-table">
+        <thead><tr><th>郵件種類</th><th>預約件數</th><th>單件重量</th><th>實收件數</th><th>實收總重</th></tr></thead>
+        <tbody>
+            @foreach (var item in row.Items)
+            {
+                <tr>
+                    <td>@item.MailTypeName</td>
+                    <td class="num">@item.Quantity</td>
+                    <td class="num">@Weight(item.EstUnitWeightKg)</td>
+                    <td class="num">@item.ActualQuantity</td>
+                    <td class="num">@Weight(item.ActualWeightKg)</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    @if (detail.Assignments.Count > 0)
+    {
+        <div class="section-title">派工紀錄</div>
+        <table class="pickup-table">
+            <thead><tr><th>派工時間</th><th>收件人員</th><th>系統建議</th><th>派工人員</th><th>收件日期</th><th>清單列印</th><th>結果</th></tr></thead>
+            <tbody>
+                @foreach (var item in detail.Assignments)
+                {
+                    <tr>
+                        <td>@Time(item.AssignedAt)</td>
+                        <td>@item.CourierName</td>
+                        <td>@(item.SuggestedName ?? "－")</td>
+                        <td>@item.AssignedByName</td>
+                        <td>@BaseDateFormat.ToRoc(item.PickupDate) @item.SlotName</td>
+                        <td>@(item.PrintedAt is null ? "未列印" : Time(item.PrintedAt))</td>
+                        <td>@(item.Result is null ? "進行中" : $"{PickupResult.NameOf(item.Result)}　{Time(item.ResultAt)}　{item.ResultRemark}")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    <div class="section-title">狀態歷程</div>
+    <table class="pickup-table">
+        <thead><tr><th>時間</th><th>狀態</th><th>說明</th><th>操作人員</th></tr></thead>
+        <tbody>
+            @foreach (var item in detail.Logs)
+            {
+                <tr>
+                    <td>@Time(item.ChangedAt)</td>
+                    <td><PickupStatusTag Status="@item.ToStatus" /></td>
+                    <td>@item.Reason</td>
+                    <td>@item.ChangedByName</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <div class="base-button-bar">
+        <BaseButton Text="關閉" AccessKey="" Icon="BaseIcon.Cancel" OnClick="CloseAsync" />
+    </div>
+}
+
+@code {
+    [CascadingParameter] private FluentDialog? Dialog { get; set; }
+
+    [Parameter] public PickupDetailArgs Content { get; set; } = default!;
+
+    private PickupDetail? detail;
+
+    protected override async Task LoadAsync() => detail = await Pickups.GetDetailAsync(Actor, Content.PickupId);
+
+    private Task CloseAsync() => Dialog?.CancelAsync() ?? Task.CompletedTask;
+
+    private static string Time(DateTime? value) => value is { } time ? $"{BaseDateFormat.ToRoc(time)} {time:HH:mm}" : string.Empty;
+
+    private static string Weight(decimal? value) => value is null ? string.Empty : $"{BaseNumberFormat.Format(value, 3)} 公斤";
+}

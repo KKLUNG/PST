@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using BlazorUserManagement.Data.Pickup;
 
 namespace BlazorUserManagement.Data
 {
@@ -32,6 +33,18 @@ namespace BlazorUserManagement.Data
         /// </summary>
         public DbSet<Cms.CmsData> CmsData { get; set; }
 
+        // ---------- 到府收件預約派工 (由 CreatePickupTables.sql 建立) ----------
+        public DbSet<PostOffice> PostOffices { get; set; }
+        public DbSet<UserRole> UserRoles { get; set; }
+        public DbSet<OfficeArea> OfficeAreas { get; set; }
+        public DbSet<CourierArea> CourierAreas { get; set; }
+        public DbSet<PickupTimeSlot> PickupTimeSlots { get; set; }
+        public DbSet<Holiday> Holidays { get; set; }
+        public DbSet<PickupRequest> PickupRequests { get; set; }
+        public DbSet<PickupItem> PickupItems { get; set; }
+        public DbSet<PickupAssignment> PickupAssignments { get; set; }
+        public DbSet<PickupStatusLog> PickupStatusLogs { get; set; }
+
         /// <summary>
         /// 設定模型約定
         /// </summary>
@@ -42,6 +55,8 @@ namespace BlazorUserManagement.Data
             // 共用資料表的複合主鍵
             modelBuilder.Entity<Parameter>().HasKey(p => new { p.SetItem, p.SetType });
             modelBuilder.Entity<AddressArea>().HasKey(a => new { a.County, a.District });
+
+            ConfigurePickup(modelBuilder);
 
             // 使用者實體配置
             modelBuilder.Entity<User>(entity =>
@@ -76,6 +91,24 @@ namespace BlazorUserManagement.Data
             });
 
             // 預設資料由 CreateDatabase.sql 建立（本專案不使用 EF Migrations，HasData 不會生效）
+        }
+
+        /// <summary>
+        /// 到府收件預約派工：複合主鍵與關聯 (欄位名稱以實體的 [Column] 標註)
+        /// </summary>
+        private static void ConfigurePickup(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<UserRole>().HasKey(r => new { r.UserId, r.RoleCode });
+            modelBuilder.Entity<User>().HasMany(u => u.Roles).WithOne().HasForeignKey(r => r.UserId);
+            modelBuilder.Entity<OfficeArea>().HasKey(a => new { a.County, a.District });
+            modelBuilder.Entity<CourierArea>().HasKey(a => new { a.UserId, a.County, a.District });
+            modelBuilder.Entity<PickupItem>().HasKey(i => new { i.PickupId, i.LineNo });
+            modelBuilder.Entity<PickupRequest>(entity =>
+            {
+                entity.HasMany(r => r.Items).WithOne().HasForeignKey(i => i.PickupId);
+                entity.HasMany(r => r.Assignments).WithOne().HasForeignKey(a => a.PickupId);
+                entity.HasMany(r => r.StatusLogs).WithOne().HasForeignKey(l => l.PickupId);
+            });
         }
     }
 }

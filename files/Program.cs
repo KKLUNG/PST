@@ -9,6 +9,7 @@ using BaseComponents;
 using BlazorUserManagement.Components;
 using BlazorUserManagement.Data;
 using BlazorUserManagement.Services;
+using BlazorUserManagement.Services.Pickup;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -40,6 +41,11 @@ builder.Services.AddScoped<IBaseFieldInfoProvider, DevInfoService>();
 // 測試資料暫存表 CMSData (各畫面以 PageName 區分，欄位對應見 Data/Cms/CmsMapper.cs)
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<BlazorUserManagement.Data.Cms.CmsDataService>();
+
+// 到府收件預約派工
+builder.Services.AddSingleton<IPickupNoGenerator, PickupNoGenerator>();
+builder.Services.AddScoped<PickupService>();
+builder.Services.AddScoped<OfficeService>();
 
 // ========== 設定驗證與授權 (Cookie) ==========
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -139,7 +145,7 @@ app.MapGet("/health", () => new { status = "ok", timestamp = DateTime.UtcNow });
 
 // ========== 記錄應用啟動資訊 ==========
 Console.WriteLine($"========================================");
-Console.WriteLine($"🚀 使用者管理系統 (Blazor) 已啟動");
+Console.WriteLine($"🚀 到府收件預約派工系統 (Blazor) 已啟動");
 Console.WriteLine($"環境: {app.Environment.EnvironmentName}");
 Console.WriteLine($"時間: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 Console.WriteLine($"========================================");

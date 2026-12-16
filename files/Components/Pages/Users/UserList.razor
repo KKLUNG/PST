@@ -1,10 +1,10 @@
 @page "/users"
-@attribute [Authorize]
+@attribute [Authorize(Roles = AppRoles.Admin)]
 @inject UserService UserService
 @inject BaseDialogService Dialog
 @inject BaseNotifier Notifier
 
-<PageTitle>使用者維護 - 使用者管理系統</PageTitle>
+<PageTitle>使用者維護 - 到府收件預約派工系統</PageTitle>
 <SectionContent SectionName="breadcrumb">系統管理 &gt; 使用者維護</SectionContent>
 
 <!-- ========== 查詢條件 ========== -->
@@ -21,10 +21,16 @@
     <BaseField Label="狀態">
         <BaseSelect @bind-Value="query.IsActive" Options="statusOptions" AllText="－ 全部 －" />
     </BaseField>
+    <BaseField Label="所屬單位">
+        <BaseTextBox @bind-Value="query.OfficeName" Placeholder="例：木柵" />
+    </BaseField>
+    <BaseField Label="角色">
+        <BaseSelect @bind-Value="query.RoleCode" Options="roleOptions" AllText="－ 全部 －" />
+    </BaseField>
 </BaseQueryPanel>
 
 <!-- ========== 查詢結果 ========== -->
-<BaseDataGrid Items="users" Loading="loading" ColumnWidths="1fr 1.6fr 1fr 70px 115px 150px 210px" StateKey="@gridKey">
+<BaseDataGrid Items="users" Loading="loading" ColumnWidths="1.2fr 1.5fr 1.2fr 1.5fr 70px 150px 210px" StateKey="@gridKey">
     <ToolBarContent>
         <BaseButton Text="新增" Kind="BaseButtonKind.Primary" Icon="BaseIcon.Add" OnClick="CreateAsync" />
     </ToolBarContent>
@@ -32,6 +38,12 @@
         <BaseGridColumn Key="Username"><PropertyColumn Property="x => x.Username" Title="帳號" Sortable="true" /></BaseGridColumn>
         <BaseGridColumn Key="Email"><PropertyColumn Property="x => x.Email" Title="電子郵件" Sortable="true" /></BaseGridColumn>
         <BaseGridColumn Key="FullName"><PropertyColumn Property="x => x.FullName" Title="姓名" Sortable="true" /></BaseGridColumn>
+        <BaseGridColumn Key="OfficeRoles">
+            <TemplateColumn Title="所屬單位／角色" Context="user">
+                <div>@user.OfficeName</div>
+                <div class="text-muted">@(user.Roles.Count == 0 ? "未設定角色" : string.Join("、", user.Roles.Select(AppRoles.NameOf)))</div>
+            </TemplateColumn>
+        </BaseGridColumn>
         <BaseGridColumn Key="IsActive">
             <TemplateColumn Title="狀態" Align="Align.Center" Context="user">
                 @if (user.IsActive)
@@ -44,7 +56,6 @@
                 }
             </TemplateColumn>
         </BaseGridColumn>
-        <BaseGridColumn Key="CreatedDate"><PropertyColumn Property="x => x.CreatedDate" Title="建立日期" Format="yyyy/MM/dd" Align="Align.Center" Sortable="true" /></BaseGridColumn>
         <BaseGridColumn Key="LastLoginDate"><PropertyColumn Property="x => x.LastLoginDate" Title="最後登入" Format="yyyy/MM/dd HH:mm" Align="Align.Center" /></BaseGridColumn>
         <BaseGridColumn Key="actions" Movable="false">
             <TemplateColumn Title="操作" Align="Align.Center" Context="user">
@@ -63,6 +74,8 @@
         new(true, "啟用"),
         new(false, "停用"),
     ];
+
+    private static readonly BaseOption<string?>[] roleOptions = AppRoles.All.Select(r => new BaseOption<string?>(r.Code, r.Name)).ToArray();
 
     private UserQuery query = new();
     private List<UserDto> users = new();

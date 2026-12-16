@@ -1,0 +1,102 @@
+@page "/pickup/settings"
+@attribute [Authorize(Roles = AppRoles.Admin)]
+@inherits PickupPage
+
+<PageTitle>時段與假日 - 到府收件預約派工系統</PageTitle>
+<SectionContent SectionName="breadcrumb">基本資料 &gt; 時段與假日</SectionContent>
+
+<div class="section-title">收件時段</div>
+<BaseDataGrid Items="slots" Loading="Loading" PageSize="0" ColumnWidths="1fr 140px 140px 90px 80px 110px">
+    <ToolBarContent>
+        <BaseButton Text="新增時段" AccessKey="" Kind="BaseButtonKind.Primary" Icon="BaseIcon.Add" OnClick="() => EditSlotAsync(null)" />
+    </ToolBarContent>
+    <Columns>
+        <BaseGridColumn Key="SlotName"><PropertyColumn Property="s => s.SlotName" Title="時段" /></BaseGridColumn>
+        <BaseGridColumn Key="StartTime"><TemplateColumn Title="開始" Align="Align.Center" Context="s">@s.StartTime.ToString("HH:mm")</TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="EndTime"><TemplateColumn Title="結束" Align="Align.Center" Context="s">@s.EndTime.ToString("HH:mm")</TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="SortOrder"><PropertyColumn Property="s => s.SortOrder" Title="順序" Align="Align.Center" /></BaseGridColumn>
+        <BaseGridColumn Key="IsActive"><TemplateColumn Title="狀態" Align="Align.Center" Context="s"><span class="@(s.IsActive ? "status-active" : "status-inactive")">@(s.IsActive ? "啟用" : "停用")</span></TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="actions" Movable="false"><TemplateColumn Title="操作" Align="Align.Center" Context="s"><BaseButton Text="編輯" AccessKey="" Icon="BaseIcon.Edit" OnClick="() => EditSlotAsync(s)" /></TemplateColumn></BaseGridColumn>
+    </Columns>
+</BaseDataGrid>
+
+<div class="section-title">假日</div>
+<div class="msg msg-info">週一至週五為工作日、週六日為假日，這裡只需登記例外日期。115、116 年資料來自行政院人事行政總處公布的辦公日曆表；之後每年公布後請新增。</div>
+<div class="pickup-dates">
+    <span>年度：</span>
+    @foreach (var item in years)
+    {
+        <button type="button" class="pickup-date @(item == year ? "active" : null)" @onclick="() => ChangeYearAsync(item)">@(item - 1911) 年</button>
+    }
+</div>
+@if (holidays.Count == 0 && !Loading)
+{
+    <div class="msg msg-error">@(year - 1911) 年沒有任何假日資料，該年的國定假日會被當成工作日。</div>
+}
+<BaseDataGrid Items="holidays" Loading="Loading" PageSize="0" ColumnWidths="130px 80px 1fr 130px 210px" EmptyText="沒有資料">
+    <ToolBarContent>
+        <BaseButton Text="新增假日" AccessKey="" Kind="BaseButtonKind.Primary" Icon="BaseIcon.Add" OnClick="() => EditHolidayAsync(null)" />
+    </ToolBarContent>
+    <Columns>
+        <BaseGridColumn Key="HolidayDate"><TemplateColumn Title="日期" Align="Align.Center" Context="h">@BaseDateFormat.ToRoc(h.HolidayDate)</TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="Weekday"><TemplateColumn Title="星期" Align="Align.Center" Context="h">@("日一二三四五六"[(int)h.HolidayDate.DayOfWeek])</TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="HolidayName"><PropertyColumn Property="h => h.HolidayName" Title="名稱" /></BaseGridColumn>
+        <BaseGridColumn Key="IsWorkday"><TemplateColumn Title="類別" Align="Align.Center" Context="h">@(h.IsWorkday ? "補行上班" : "放假")</TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="actions" Movable="false">
+            <TemplateColumn Title="操作" Align="Align.Center" Context="h">
+                <BaseButton Text="編輯" AccessKey="" Icon="BaseIcon.Edit" OnClick="() => EditHolidayAsync(h)" />
+                <BaseButton Text="刪除" AccessKey="" Kind="BaseButtonKind.Danger" Icon="BaseIcon.Delete" OnClick="() => DeleteHolidayAsync(h)" />
+            </TemplateColumn>
+        </BaseGridColumn>
+    </Columns>
+</BaseDataGrid>
+
+@code {
+    private List<PickupTimeSlot> slots = [];
+    private List<Holiday> holidays = [];
+    private int[] years = [];
+    private int year;
+
+    protected override async Task LoadAsync()
+    {
+        if (year == 0)
+        {
+            year = Pickups.Today.Year;
+            years = [year, year + 1, year + 2];
+        }
+        slots = await Offices.GetSlotsAsync(activeOnly: false);
+        holidays = await Offices.GetHolidaysAsync(year);
+    }
+
+    private Task ChangeYearAsync(int value)
+    {
+        year = value;
+        return ReloadAsync();
+    }
+
+    private async Task EditSlotAsync(PickupTimeSlot? slot)
+    {
+        if (await Dialogs.ShowFormAsync<SlotEditDialog, SlotEditArgs>(slot is null ? "新增時段" : "修改時段", new SlotEditArgs(slot)))
+        {
+            await ReloadAsync();
+        }
+    }
+
+    private async Task EditHolidayAsync(Holiday? holiday)
+    {
+        if (await Dialogs.ShowFormAsync<HolidayEditDialog, HolidayEditArgs>(holiday is null ? "新增假日" : "修改假日", new HolidayEditArgs(holiday)))
+        {
+            await ReloadAsync();
+        }
+    }
+
+    private async Task DeleteHolidayAsync(Holiday holiday)
+    {
+        if (await Dialogs.ConfirmAsync($"確定要刪除 {BaseDateFormat.ToRoc(holiday.HolidayDate)}「{holiday.HolidayName}」？", "刪除確認", "刪除")
+            && await TryAsync(() => Offices.DeleteHolidayAsync(Actor, holiday.HolidayDate)))
+        {
+            Notifier.Success("已刪除");
+            await ReloadAsync();
+        }
+    }
+}

@@ -1,6 +1,6 @@
-# 使用者管理系統（Blazor）
+# 到府收件預約派工系統（Blazor）
 
-以 .NET 8 Blazor 製作的使用者帳號管理系統，畫面全部使用共用底層元件庫 [BaseComponents](../BaseComponents/README.md) 組成，同時作為底層元件的使用範例。
+以 .NET 8 Blazor 製作，畫面全部使用共用底層元件庫 [BaseComponents](../BaseComponents/README.md) 組成。到府收件的流程、角色與畫面見 [架構分析](../docs/01-架構分析.md)，試跑方式與帳號見 [README](../README.md#試跑)。
 
 ## 功能
 
@@ -8,13 +8,14 @@
 |------|------|------|
 | 登入 | `/Account/Login` | 帳號密碼登入（Cookie 驗證），未登入時進入任何頁面都會導向此頁 |
 | 沒有權限 | `/Account/AccessDenied` | 已登入但開啟沒有權限的功能時顯示（不導回登入頁，避免循環） |
-| 首頁 | `/` | 顯示登入者資訊與功能連結 |
-| 使用者維護 | `/users` | 依帳號、電子郵件、姓名、狀態查詢；新增、編輯（對話框）、刪除（確認視窗） |
+| 首頁 | `/` | 依角色顯示今日收件筆數、待處理項目、近期預約 |
+| 到府收件 | `/pickup/...` | 預約管理、EZPost 匯入、派工作業、收件行事曆、收件清單、結果登錄、郵局與轄區、時段與假日 |
+| 使用者維護 | `/users` | 依帳號、電子郵件、姓名、狀態、所屬單位、角色查詢；新增、編輯（對話框）、刪除（確認視窗）。限系統管理員 |
 | 寄件登記（範例畫面） | `/demo/shipment` | 使用所有底層元件的完整輸入畫面：寄件人、收件人、郵件資訊、批次匯入；儲存後顯示「登記內容確認」供核對輸入結果（資料存在 CMSData） |
 | 行事曆（範例畫面） | `/demo/calendar` | 以 BaseCalendar 顯示月曆：點日期新增事件、點事件修改，下方列出本月事件可編輯、刪除（資料存在 CMSData） |
 | 底層元件展示 | `/dev/components` | 所有基礎元件的外觀、用法與鍵盤操作示範；可儲存、載入、修改、刪除（資料存在 CMSData） |
 
-規則：不可刪除或停用目前登入的帳號；編輯時密碼留空則維持原密碼；帳號建立後不可修改。
+規則：不可刪除或停用目前登入的帳號，也不可移除最後一位系統管理員；有預約或派工紀錄的使用者只能停用；角色或單位變更後，該使用者重新登入才會生效；編輯時密碼留空則維持原密碼；帳號建立後不可修改。
 
 快速鍵：查詢 `Alt+Y`、重設 `Alt+C`、新增 `Alt+A`、儲存 `Alt+Y`、取消 `Alt+N`、登入 `Alt+L`。欄位中按 Enter 跳到下一欄（詳見 BaseComponents 說明）。
 
@@ -45,7 +46,7 @@ Copy-Item appsettings.sample.json appsettings.json
 
 ### 2. 建立資料庫
 
-雙擊 `Data\建立資料庫.cmd`：自動讀取 `appsettings.json` 的連線字串（伺服器、資料庫名稱、帳號密碼），依序執行 `CreateDatabase.sql`、`CreateCommonTables.sql`。
+雙擊 `Data\建立資料庫.cmd`：自動讀取 `appsettings.json` 的連線字串（伺服器、資料庫名稱、帳號密碼），依序執行 `CreateDatabase.sql`、`CreateCommonTables.sql`、`CreatePickupTables.sql`、`CreatePickupOffices.sql`。
 
 | 選項 | 說明 |
 |------|------|
@@ -53,7 +54,7 @@ Copy-Item appsettings.sample.json appsettings.json
 | 2. 刪除後重建 | 資料庫的資料**全部消失**，需輸入資料庫名稱確認 |
 
 - 測試帳號（admin、user1、user2）只在使用者資料表沒有任何資料時建立；正式環境刪除後，再執行「建立或更新」也不會被加回。
-- 也可以用 SQL Server Management Studio 依序開啟 `Data/CreateDatabase.sql`、`Data/CreateCommonTables.sql` 執行；資料庫名稱不是 `BlazorUserManagement` 時，請先取代腳本中的名稱。
+- 也可以用 SQL Server Management Studio 依上述順序開啟 `Data` 資料夾的四個腳本執行；資料庫名稱不是 `BlazorUserManagement` 時，請先取代腳本中的名稱。
 - 不經設定檔、直接指定伺服器：
 
   ```powershell
@@ -61,7 +62,7 @@ Copy-Item appsettings.sample.json appsettings.json
   ```
 
 > 共用資料表：參數檔 `Parameters`、地址 `AddressAreas`、測試資料暫存表 `CMSData`（含範例資料）。
-> 地址範例資料僅含臺北市、新北市、臺中市、高雄市部分行政區，正式使用請匯入中華郵政公布的完整郵遞區號資料。
+> 行政區、郵局、轄區與假日由 `CreatePickupOffices.sql` 匯入，來源見 [郵局與轄區資料](../docs/03-郵局與轄區資料.md)。
 
 ### 3. 執行
 
@@ -79,6 +80,8 @@ dotnet run --project BlazorUserManagement.csproj
 | user1 | admin123 |
 | user2 | admin123 |
 
+`admin` 為系統管理員；`user1`、`user2` 沒有角色，登入後要由 admin 設定角色才能使用功能。
+
 > 正式環境請刪除或修改測試帳號。
 
 ## 目錄結構
@@ -94,6 +97,7 @@ PST/
    │  ├─ Layout/                 MainLayout（頁首、麵包屑、選單）、NavMenu、LoginLayout
    │  └─ Pages/
    │     ├─ Account/Login.razor  登入頁（靜態轉譯）；AccessDenied.razor 沒有權限
+   │     ├─ Pickup/              到府收件的頁面與對話框，共用基底 PickupPage.cs
    │     ├─ Users/UserList.razor       使用者維護（查詢、清單、刪除）
    │     ├─ Users/UserEditDialog.razor 新增／編輯對話框
    │     ├─ Demo/ShipmentRegister.razor 寄件登記（範例畫面）
@@ -101,12 +105,13 @@ PST/
    │     ├─ Dev/ComponentGallery.razor 底層元件展示
    │     ├─ Home.razor           首頁
    │     └─ Error.razor          錯誤頁
-   ├─ Data/                      實體、DbContext、Cms/（CMSData 存取）
-   │                             建立資料庫.cmd（雙擊建立資料庫）、Setup.ps1、RunAll.ps1、CreateDatabase.sql、CreateCommonTables.sql（參數檔、地址、CMSData）
-   ├─ Services/                  AuthService（登入驗證）、UserService（使用者 CRUD）、CommonDataService（參數檔、地址資料，供底層元件使用）、DevInfoService（admin 開發資訊）
+   ├─ Data/                      實體、DbContext、Cms/（CMSData 存取）、Pickup/（到府收件實體）
+   │                             建立資料庫.cmd（雙擊建立資料庫）、Setup.ps1、RunAll.ps1、CreateDatabase.sql、CreateCommonTables.sql（參數檔、地址、CMSData）、CreatePickup*.sql（到府收件）
+   ├─ Services/                  AuthService（登入驗證）、UserService（使用者 CRUD）、CommonDataService（參數檔、地址資料，供底層元件使用）、DevInfoService（admin 開發資訊）、Pickup/（到府收件服務與規則）
    ├─ wwwroot/app.css            版面樣式（元件樣式在 BaseComponents）
+   ├─ wwwroot/pickup.css、pickup.js  到府收件的樣式、列印
    ├─ Models/                    ShipmentForm（寄件登記）、ComponentDemoForm（元件展示）、CalendarEventForm（行事曆事件）
-   ├─ wwwroot/templates/         匯入範本檔（users-sample.csv、shipments-sample.csv）
+   ├─ wwwroot/templates/         匯入範本檔（users-sample.csv、shipments-sample.csv、ezpost-sample.csv）
    ├─ Program.cs                 啟動設定、服務註冊、登出端點
    └─ appsettings.sample.json    設定檔範本（不含帳密）
 ```

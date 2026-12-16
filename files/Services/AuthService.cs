@@ -36,6 +36,8 @@ namespace BlazorUserManagement.Services
                 await using var context = await _contextFactory.CreateDbContextAsync();
                 // 檢查使用者是否存在
                 var user = await context.Users
+                    .Include(u => u.Roles)
+                    .Include(u => u.Office)
                     .FirstOrDefaultAsync(u => u.Username == request.Username);
 
                 if (user == null)
@@ -210,19 +212,6 @@ namespace BlazorUserManagement.Services
         /// <summary>
         /// 將 User 轉換為 UserDto (不含敏感資訊)
         /// </summary>
-        private UserDto MapToUserDto(User user)
-        {
-            return new UserDto
-            {
-                UserId = user.UserId,
-                Username = user.Username,
-                Email = user.Email,
-                FullName = user.FullName,
-                IsActive = user.IsActive,
-                CreatedDate = user.CreatedDate,
-                UpdatedDate = user.UpdatedDate,
-                LastLoginDate = user.LastLoginDate
-            };
-        }
+        private static UserDto MapToUserDto(User user) => UserDto.From(user);
     }
 }

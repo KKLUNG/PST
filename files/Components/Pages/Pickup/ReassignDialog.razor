@@ -1,0 +1,49 @@
+@* 改派對話框 *@
+@using System.ComponentModel.DataAnnotations
+@inherits PickupPage
+@implements IDialogContentComponent<PickupRowArgs>
+
+<BaseFormDialog Model="model" OnSave="SaveAsync" Columns="1" SaveText="改派">
+    <BaseField Label="預約">@Content.Row.ContactName　@Content.Row.Address</BaseField>
+    <BaseField Label="目前收件人員">@Content.Row.CourierName</BaseField>
+    @if (Content.Row.NeedsCourierNotice)
+    {
+        <BaseField Label="注意"><CourierNotice Row="Content.Row" /></BaseField>
+    }
+    <BaseField Label="新收件人員" Required="true">
+        <BaseSelect @bind-Value="model.CourierId" Options="options" />
+    </BaseField>
+    <BaseField Label="改派原因">
+        <BaseTextBox @bind-Value="model.Reason" MaxLength="100" AutoNext="false" />
+    </BaseField>
+</BaseFormDialog>
+
+@code {
+    [Parameter] public PickupRowArgs Content { get; set; } = default!;
+
+    private readonly ReassignForm model = new();
+    private List<BaseOption<int?>> options = [];
+
+    protected override async Task LoadAsync() =>
+        options = (await Offices.GetOfficeCouriersAsync(Content.Row.OfficeId))
+            .Where(c => c.CourierId != Content.Row.CourierId)
+            .Select(c => new BaseOption<int?>(c.CourierId, c.Name))
+            .ToList();
+
+    private Task<bool> SaveAsync() => TryAsync(async () =>
+    {
+        await Pickups.ReassignAsync(Actor, Content.Row.PickupId, Content.Row.RowVersion, model.CourierId!.Value, model.Reason);
+        Notifier.Success($"預約 {Content.Row.PickupNo} 已改派給 {options.First(o => o.Value == model.CourierId).Text}");
+    });
+
+    private class ReassignForm
+    {
+        [Required(ErrorMessage = "請選擇收件人員")]
+        [BaseDbColumn("PICKUP_ASSIGNMENT", "COURIER_ID")]
+        public int? CourierId { get; set; }
+
+        [StringLength(100)]
+        [BaseDbColumn("PICKUP_ASSIGNMENT", "RESULT_REMARK")]
+        public string? Reason { get; set; }
+    }
+}

@@ -1,0 +1,32 @@
+@* 整批登錄收件成功：實收件數帶入預約件數 *@
+@inherits PickupPage
+@implements IDialogContentComponent<BatchResultArgs>
+
+<BaseFormDialog Model="model" OnSave="SaveAsync" Columns="1" SaveText="整批登錄">
+    <BaseField Label="筆數">共 @Content.Rows.Count 筆 @Content.Rows.Sum(r => r.TotalQuantity) 件，實收件數以預約件數登錄，不登錄重量</BaseField>
+    <BaseField Label="收件時間" Required="true">
+        <div class="pickup-item">
+            <BaseDatePicker @bind-Value="model.Date" Roc="true" Max="Pickups.Today" />
+            <BaseTextBox @bind-Value="model.Time" MaxLength="5" AutoNext="false" Placeholder="14:30" Width="80px" />
+        </div>
+        <span class="text-muted">所有預約使用同一個時間；時間不同時請逐筆登錄</span>
+    </BaseField>
+</BaseFormDialog>
+
+@code {
+    [Parameter] public BatchResultArgs Content { get; set; } = default!;
+
+    private readonly ResultTimeForm model = new();
+
+    protected override Task LoadAsync()
+    {
+        model.SetTime(Pickups.Now);
+        return Task.CompletedTask;
+    }
+
+    private Task<bool> SaveAsync() => TryAsync(async () =>
+    {
+        await Pickups.RecordResultsAsync(Actor, Content.Rows.Select(r => ResultInput.SuccessAsBooked(r, model.GetResultAt())).ToList());
+        Notifier.Success($"已登錄 {Content.Rows.Count} 筆收件成功");
+    });
+}

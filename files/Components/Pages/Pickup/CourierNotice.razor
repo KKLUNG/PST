@@ -1,0 +1,8 @@
+@* 清單已列印的提醒：收件人員在外面連不到系統，改派、改期、取消都要以電話通知 *@
+<span class="pickup-warning">
+    收件清單已於 @Row.PrintedAt?.ToString("MM/dd HH:mm") 列印，完成後請以電話通知 @Row.CourierName，否則仍會依舊清單前往。
+</span>
+
+@code {
+    [Parameter, EditorRequired] public PickupRow Row { get; set; } = default!;
+}

@@ -1,0 +1,305 @@
+/* ============================================
+   到府收件預約派工 - 畫面與列印樣式
+   共用版面見 app.css，元件樣式見 BaseComponents
+   ============================================ */
+
+:root {
+    /* 狀態顏色：狀態標籤、行事曆、首頁共用 */
+    --pickup-pending: #b45f06;
+    --pickup-assigned: #1a5fb4;
+    --pickup-collected: #2e7d32;
+    --pickup-failed: #b3261e;
+    --pickup-cancelled: #6b6b6b;
+}
+
+/* 登入者所屬單位 */
+.sys-user-office {
+    font-size: 12px;
+    color: #1e3d0c;
+    white-space: nowrap;
+}
+
+/* ========== 狀態標籤 ========== */
+.pickup-status {
+    display: inline-block;
+    padding: 0 6px;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    background: #fff;
+    line-height: 1.6;
+    white-space: nowrap;
+}
+
+.pickup-status-pending { color: var(--pickup-pending); }
+.pickup-status-assigned { color: var(--pickup-assigned); }
+.pickup-status-collected { color: var(--pickup-collected); }
+.pickup-status-failed { color: var(--pickup-failed); }
+.pickup-status-cancelled { color: var(--pickup-cancelled); }
+
+.pickup-warning {
+    color: var(--danger);
+}
+
+/* 看起來像連結的按鈕 (開啟明細) */
+.pickup-link {
+    font: inherit;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--link);
+    cursor: pointer;
+}
+
+.pickup-link:hover {
+    text-decoration: underline;
+}
+
+/* ========== 一般表格 ========== */
+.pickup-table {
+    width: 100%;
+    margin-bottom: 8px;
+    border-collapse: collapse;
+}
+
+.pickup-table th,
+.pickup-table td {
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    text-align: left;
+}
+
+.pickup-table th {
+    background: var(--green-pale);
+    font-weight: normal;
+    white-space: nowrap;
+}
+
+.pickup-table .num {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.pickup-table .text-center {
+    text-align: center;
+    white-space: nowrap;
+}
+
+/* 數字為主的表格不需撐滿整個畫面 */
+.pickup-loads {
+    width: auto;
+    min-width: 480px;
+}
+
+.pickup-detail th {
+    width: 70px;
+}
+
+.pickup-detail td {
+    width: 40%;
+}
+
+/* ========== 日期、年度切換 ========== */
+.pickup-dates {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 8px 0;
+}
+
+.pickup-date {
+    font: inherit;
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    background: #fff;
+    cursor: pointer;
+}
+
+.pickup-date:hover {
+    background: var(--green-pale);
+}
+
+.pickup-date.overdue {
+    color: var(--danger);
+    border-color: var(--danger);
+}
+
+.pickup-date.active {
+    background: #ffeaa0;
+    border-color: #e0c060;
+    font-weight: bold;
+}
+
+/* ========== 表單：郵件明細、時間 ========== */
+.pickup-items {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+}
+
+.pickup-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.pickup-item .base-input-wrap {
+    flex: 0 0 auto;
+}
+
+.pickup-item-name {
+    min-width: 150px;
+}
+
+/* ========== 首頁看板 ========== */
+.pickup-tiles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.pickup-tile {
+    width: 130px;
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-left: 5px solid var(--green-main);
+}
+
+.pickup-tile-value {
+    font-size: 26px;
+    font-weight: bold;
+}
+
+.pickup-tile-pending { border-left-color: var(--pickup-pending); }
+.pickup-tile-assigned { border-left-color: var(--pickup-assigned); }
+.pickup-tile-collected { border-left-color: var(--pickup-collected); }
+.pickup-tile-failed { border-left-color: var(--pickup-failed); }
+
+/* ========== 郵局與轄區：左樹狀清單、右明細 ========== */
+.pickup-split {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+}
+
+.pickup-split-side {
+    flex: 0 0 280px;
+    max-height: calc(100vh - 110px);
+    overflow: auto;
+}
+
+.pickup-split-main {
+    flex: 1;
+    min-width: 0;
+}
+
+/* ========== 收件清單 ========== */
+.pickup-sheet {
+    margin: 12px 0 24px;
+    padding: 12px;
+    border: 1px solid #999;
+    background: #fff;
+}
+
+.pickup-sheet h1 {
+    margin: 0 0 6px;
+    font-size: 20px;
+    text-align: center;
+    letter-spacing: 4px;
+}
+
+.pickup-sheet-head,
+.pickup-sheet-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 16px;
+    margin-bottom: 6px;
+}
+
+.pickup-sheet-table th,
+.pickup-sheet-table td {
+    border-color: #555;
+    vertical-align: top;
+}
+
+.pickup-sheet-table td:nth-child(2),
+.pickup-sheet-table td:nth-child(3),
+.pickup-sheet-table td:nth-child(4),
+.pickup-sheet-table .reasons {
+    white-space: nowrap;
+}
+
+/* 手寫欄：實收件數、收件時間 */
+.pickup-sheet-table th:nth-child(8),
+.pickup-sheet-table th:nth-child(9) {
+    min-width: 60px;
+}
+
+@media print {
+    @page {
+        size: A4 landscape;
+        margin: 10mm;
+    }
+
+    .sys-header,
+    .sys-breadcrumb,
+    .sys-menu,
+    .no-print,
+    #blazor-error-ui,
+    .fluent-toast-provider,
+    fluent-toast {
+        display: none !important;
+    }
+
+    .sys-body {
+        display: block;
+        min-height: 0;
+    }
+
+    .sys-main {
+        padding: 0;
+    }
+
+    .pickup-sheet {
+        margin: 0;
+        padding: 0;
+        border: none;
+        /* 每位收件人員從新的一頁開始 */
+        break-after: page;
+    }
+
+    .pickup-sheet:last-child {
+        break-after: auto;
+    }
+
+    .pickup-sheet-table th {
+        background: #eee;
+        print-color-adjust: exact;
+    }
+
+    /* 一筆預約不跨頁，標題列在每頁重複 */
+    .pickup-sheet-table tr {
+        break-inside: avoid;
+    }
+
+    .pickup-sheet-table thead {
+        display: table-header-group;
+    }
+}
+
+/* ========== 窄螢幕 ========== */
+@media (max-width: 760px) {
+    .pickup-split {
+        flex-direction: column;
+    }
+
+    .pickup-split-side {
+        flex: none;
+        width: 100%;
+        max-height: 300px;
+    }
+}

@@ -1,0 +1,6 @@
+@* 預約狀態標籤：顏色與行事曆一致 (見 pickup.css) *@
+<span class="pickup-status pickup-status-@Status.ToLowerInvariant()">@PickupStatus.NameOf(Status)</span>
+
+@code {
+    [Parameter, EditorRequired] public string Status { get; set; } = string.Empty;
+}

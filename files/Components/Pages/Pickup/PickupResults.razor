@@ -1,0 +1,128 @@
+@page "/pickup/results"
+@attribute [Authorize(Roles = AppRoles.CourierPages)]
+@inherits PickupPage
+
+<PageTitle>結果登錄 - 到府收件預約派工系統</PageTitle>
+<SectionContent SectionName="breadcrumb">收件作業 &gt; 結果登錄</SectionContent>
+
+<BaseQueryPanel OnSearch="ReloadAsync" OnReset="ResetAsync" Busy="Loading">
+    <BaseField Label="收件日期">
+        <BaseDateRange @bind-StartValue="from" @bind-EndValue="to" Roc="true" />
+    </BaseField>
+    <BaseField Label="收件人員">
+        @if (Actor?.IsDispatcher == true)
+        {
+            <BaseSelect @bind-Value="courierId" Options="courierOptions" AllText="－ 全部 －" />
+        }
+        else
+        {
+            @Actor?.Name
+        }
+    </BaseField>
+    <BaseField Label="範圍" ColSpan="2">
+        <BaseCheckBox @bind-Value="onlyUnrecorded" Label="只顯示尚未登錄結果的預約" />
+    </BaseField>
+</BaseQueryPanel>
+
+<div class="msg msg-info">回局後依紙本清單登錄。收件成功且件數相符的，可勾選後按「整批登錄成功」；未收成或件數不同的，逐筆按「登錄」。</div>
+
+<BaseDataGrid Items="rows" Loading="Loading" PageSize="50" StateKey="@GridKey("pickup-results")" EmptyText="沒有需要登錄結果的預約"
+              ColumnWidths="65px 100px 80px 90px 150px 100px 1.6fr 1.1fr 95px 1.3fr 110px">
+    <ToolBarContent>
+        <BaseButton Text="@(selected.Count > 0 && selected.Count == selectable.Count ? "全部取消" : "全部勾選")" AccessKey="" Disabled="@(selectable.Count == 0)" OnClick="ToggleAll" />
+        <BaseButton Text="整批登錄成功" AccessKey="" Kind="BaseButtonKind.Primary" Icon="BaseIcon.Confirm" Disabled="@(selected.Count == 0)" OnClick="RecordBatchAsync" />
+    </ToolBarContent>
+    <Columns>
+        <BaseGridColumn Key="select">
+            <TemplateColumn Title="選取" Align="Align.Center" Context="r">
+                @if (CanRecord(r))
+                {
+                    <input type="checkbox" aria-label="@($"選取 {r.PickupNo}")" checked="@selected.Contains(r.PickupId)" @onchange="e => Toggle(r, e.Value is true)" />
+                }
+            </TemplateColumn>
+        </BaseGridColumn>
+        <BaseGridColumn Key="PickupDate"><TemplateColumn Title="收件日期" Align="Align.Center" Context="r">@BaseDateFormat.ToRoc(r.PickupDate)</TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="SlotName"><PropertyColumn Property="r => r.SlotName" Title="時段" Align="Align.Center" /></BaseGridColumn>
+        <BaseGridColumn Key="CourierName"><PropertyColumn Property="r => r.CourierName" Title="收件人員" /></BaseGridColumn>
+        <BaseGridColumn Key="PickupNo"><TemplateColumn Title="預約編號" Context="r"><button type="button" class="pickup-link" @onclick="() => ShowDetailAsync(r)">@r.PickupNo</button></TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="ContactName"><PropertyColumn Property="r => r.ContactName" Title="聯絡人" /></BaseGridColumn>
+        <BaseGridColumn Key="Address"><PropertyColumn Property="r => r.Address" Title="地址" /></BaseGridColumn>
+        <BaseGridColumn Key="ItemSummary"><PropertyColumn Property="r => r.ItemSummary" Title="預約郵件" /></BaseGridColumn>
+        <BaseGridColumn Key="Status"><TemplateColumn Title="狀態" Align="Align.Center" Context="r"><PickupStatusTag Status="@r.Status" /></TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="Result"><TemplateColumn Title="結果" Context="r">@ResultText(r)</TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="actions" Movable="false">
+            <TemplateColumn Title="操作" Align="Align.Center" Context="r">
+                @if (CanRecord(r))
+                {
+                    <BaseButton Text="登錄" AccessKey="" OnClick="() => RecordAsync(r)" />
+                }
+            </TemplateColumn>
+        </BaseGridColumn>
+    </Columns>
+</BaseDataGrid>
+
+@code {
+    private DateTime? from;
+    private DateTime? to;
+    private int? courierId;
+    private bool onlyUnrecorded = true;
+    private List<BaseOption<int?>> courierOptions = [];
+    private List<PickupRow> rows = [];
+    private List<PickupRow> selectable = [];
+    private HashSet<long> selected = [];
+
+    protected override async Task LoadAsync()
+    {
+        if (courierOptions.Count == 0)
+        {
+            courierOptions = (await Pickups.GetCouriersAsync(Actor)).Select(c => new BaseOption<int?>(c.CourierId, c.Name)).ToList();
+        }
+
+        // 預設包含最近一個月，逾期沒有登錄的預約才不會漏掉
+        from ??= Pickups.Today.AddMonths(-1);
+        to ??= Pickups.Today;
+        rows = await Pickups.GetResultRowsAsync(Actor, from.Value, to.Value, courierId, onlyUnrecorded);
+        selectable = rows.Where(CanRecord).ToList();
+        selected = [];
+    }
+
+    private Task ResetAsync()
+    {
+        (from, to, courierId, onlyUnrecorded) = (null, null, null, true);
+        return ReloadAsync();
+    }
+
+    private bool CanRecord(PickupRow row) => row.Status == PickupStatus.Assigned && row.PickupDate <= Pickups.Today;
+
+    private void Toggle(PickupRow row, bool value)
+    {
+        if (value) selected.Add(row.PickupId);
+        else selected.Remove(row.PickupId);
+    }
+
+    private void ToggleAll() => selected = selected.Count == selectable.Count ? [] : selectable.Select(r => r.PickupId).ToHashSet();
+
+    private static string ResultText(PickupRow row) => row.Status switch
+    {
+        PickupStatus.Collected => $"實收 {row.Items.Sum(i => i.ActualQuantity)} 件　{row.ResultAt:MM/dd HH:mm}",
+        PickupStatus.Failed => $"{PickupResult.NameOf(row.Result)} {row.ResultRemark}",
+        _ => string.Empty,
+    };
+
+    private async Task RecordAsync(PickupRow row)
+    {
+        if (await Dialogs.ShowFormAsync<ResultDialog, PickupRowArgs>($"登錄收件結果 {row.PickupNo}", new PickupRowArgs(row)))
+        {
+            await ReloadAsync();
+        }
+    }
+
+    private async Task RecordBatchAsync()
+    {
+        var batch = rows.Where(r => selected.Contains(r.PickupId)).ToList();
+        if (await Dialogs.ShowFormAsync<BatchResultDialog, BatchResultArgs>("整批登錄收件成功", new BatchResultArgs(batch)))
+        {
+            await ReloadAsync();
+        }
+    }
+}

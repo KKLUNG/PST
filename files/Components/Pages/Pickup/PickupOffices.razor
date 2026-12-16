@@ -1,0 +1,172 @@
+@page "/pickup/offices"
+@attribute [Authorize(Roles = AppRoles.Admin)]
+@inherits PickupPage
+
+<PageTitle>郵局與轄區 - 到府收件預約派工系統</PageTitle>
+<SectionContent SectionName="breadcrumb">基本資料 &gt; 郵局與轄區</SectionContent>
+
+<div class="pickup-split">
+    <div class="pickup-split-side">
+        <BaseTextBox @bind-Value="keyword" Placeholder="搜尋局號或名稱" MaxLength="20" AutoNext="false" />
+        <BaseTreeView TItem="OfficeNode" Items="FilteredTree" ChildrenSelector="n => n.Units" KeySelector="n => n.Office.OfficeId"
+                      TextSelector="n => n.Office.OfficeName" SelectedItem="selected" SelectedItemChanged="SelectAsync" EmptyText="沒有符合的郵局" AriaLabel="郵局">
+            <ItemTemplate>
+                <span class="@(context.Office.IsActive ? null : "status-inactive")">@context.Office.OfficeName</span>
+                <span class="text-muted">@(context.Office.IsCenter ? $"{context.Units.Count} 單位" : $"{context.AreaCount} 區")</span>
+            </ItemTemplate>
+        </BaseTreeView>
+    </div>
+    <div class="pickup-split-main">
+        @if (selected is null)
+        {
+            <div class="msg msg-info">
+                請由左側選擇責任局或單位。郵局、轄區資料來自中華郵政公開的投遞郵局資料；責任局與單位的對應、以及多個單位重疊的地區由誰負責，為系統依局號推論，待郵局確認。
+            </div>
+        }
+        else
+        {
+            var office = selected.Office;
+            <table class="confirm-table">
+                <tr><th>局號</th><td>@office.OfficeCode@(office.IsCenter ? "（責任局，代碼為本系統自訂）" : null)</td></tr>
+                <tr><th>名稱</th><td>@office.OfficeName @if (!office.IsActive) { <span class="status-inactive">已停用</span> }</td></tr>
+                <tr><th>電話</th><td>@office.Tel</td></tr>
+                <tr><th>地址</th><td>@office.Address</td></tr>
+                <tr><th>轄區與人員</th><td>@selected.AreaCount 個行政區，@selected.CourierCount 位收件人員</td></tr>
+            </table>
+            <div class="base-button-bar">
+                <BaseButton Text="修改" AccessKey="" Icon="BaseIcon.Edit" OnClick="() => EditOfficeAsync(office)" />
+                @if (office.IsCenter)
+                {
+                    <BaseButton Text="新增單位" AccessKey="" Icon="BaseIcon.Add" OnClick="() => EditOfficeAsync(new PostOffice { ParentOfficeId = office.OfficeId })" />
+                }
+                else
+                {
+                    <BaseButton Text="增加轄區" AccessKey="" Icon="BaseIcon.Add" OnClick="AddAreaAsync" />
+                }
+            </div>
+
+            @if (office.IsCenter)
+            {
+                <table class="pickup-table">
+                    <thead><tr><th>局號</th><th>單位</th><th>電話</th><th>行政區</th><th>收件人員</th></tr></thead>
+                    <tbody>
+                        @foreach (var unit in selected.Units)
+                        {
+                            <tr>
+                                <td>@unit.Office.OfficeCode</td>
+                                <td><button type="button" class="pickup-link" @onclick="() => SelectAsync(unit)">@unit.Office.OfficeName</button></td>
+                                <td>@unit.Office.Tel</td>
+                                <td class="num">@unit.AreaCount</td>
+                                <td class="num">@unit.CourierCount</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+            else
+            {
+                <table class="pickup-table">
+                    <thead><tr><th>郵遞區號</th><th>行政區</th><th>收件人員責任區（依順位）</th><th>操作</th></tr></thead>
+                    <tbody>
+                        @foreach (var area in areas)
+                        {
+                            <tr>
+                                <td>@area.ZipCode</td>
+                                <td>@area.County@area.District</td>
+                                <td>
+                                    @if (area.Couriers.Count == 0)
+                                    {
+                                        <span class="pickup-warning">尚未設定，派工時不會有建議人選</span>
+                                    }
+                                    else
+                                    {
+                                        @string.Join("、", area.Couriers.Select(c => $"{c.Priority}. {c.Name}"))
+                                    }
+                                </td>
+                                <td class="text-center">
+                                    <BaseButton Text="設定人員" AccessKey="" OnClick="() => EditCouriersAsync(area)" />
+                                    <BaseButton Text="移除" AccessKey="" Kind="BaseButtonKind.Danger" OnClick="() => RemoveAreaAsync(area)" />
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    private List<OfficeNode> tree = [];
+    private List<OfficeAreaRow> areas = [];
+    private OfficeNode? selected;
+    private string? keyword;
+
+    /// <summary>名稱或局號符合的單位；責任局本身符合時列出底下全部單位</summary>
+    private IEnumerable<OfficeNode> FilteredTree
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(keyword))
+            {
+                return tree;
+            }
+
+            bool Match(PostOffice office) => office.OfficeName.Contains(keyword.Trim()) || office.OfficeCode.StartsWith(keyword.Trim());
+            return tree
+                .Select(center => Match(center.Office) ? center : center with { Units = center.Units.Where(u => Match(u.Office)).ToList() })
+                .Where(center => Match(center.Office) || center.Units.Count > 0);
+        }
+    }
+
+    protected override async Task LoadAsync()
+    {
+        tree = await Offices.GetTreeAsync();
+        if (selected is not null)
+        {
+            selected = tree.SelectMany(c => c.Units.Prepend(c)).FirstOrDefault(n => n.Office.OfficeId == selected.Office.OfficeId);
+        }
+        areas = selected is { Office.IsCenter: false } ? await Offices.GetAreasAsync(selected.Office.OfficeId) : [];
+    }
+
+    private async Task SelectAsync(OfficeNode? node)
+    {
+        selected = node is null ? null : tree.SelectMany(c => c.Units.Prepend(c)).First(n => n.Office.OfficeId == node.Office.OfficeId);
+        areas = selected is { Office.IsCenter: false } ? await Offices.GetAreasAsync(selected.Office.OfficeId) : [];
+    }
+
+    private async Task EditOfficeAsync(PostOffice office)
+    {
+        var parentName = tree.FirstOrDefault(c => c.Office.OfficeId == office.ParentOfficeId)?.Office.OfficeName;
+        if (await Dialogs.ShowFormAsync<OfficeEditDialog, OfficeEditArgs>(office.OfficeId == 0 ? "新增單位" : "修改郵局", new OfficeEditArgs(office, parentName)))
+        {
+            await ReloadAsync();
+        }
+    }
+
+    private async Task AddAreaAsync()
+    {
+        if (await Dialogs.ShowFormAsync<AreaAddDialog, AreaAddArgs>($"增加轄區：{selected!.Office.OfficeName}", new AreaAddArgs(selected.Office)))
+        {
+            await ReloadAsync();
+        }
+    }
+
+    private async Task EditCouriersAsync(OfficeAreaRow area)
+    {
+        if (await Dialogs.ShowFormAsync<CourierAreaDialog, CourierAreaArgs>($"責任區：{area.County}{area.District}", new CourierAreaArgs(selected!.Office, area)))
+        {
+            await ReloadAsync();
+        }
+    }
+
+    private async Task RemoveAreaAsync(OfficeAreaRow area)
+    {
+        if (await Dialogs.ConfirmAsync($"移除後，{area.County}{area.District}將沒有負責單位，不能再登記預約，收件人員在該區的責任區也會一併移除。已登記的預約不受影響。若要改由其他單位負責，請改到該單位按「增加轄區」。", "移除轄區", "移除")
+            && await TryAsync(() => Offices.SetAreaOfficeAsync(Actor, area.County, area.District, null)))
+        {
+            Notifier.Success($"{area.County}{area.District}已停止提供到府收件");
+            await ReloadAsync();
+        }
+    }
+}

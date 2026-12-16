@@ -1,39 +1,68 @@
-@* 左側樹狀選單：新增功能時在此加入連結 *@
+@* 左側樹狀選單：依角色顯示可使用的功能，新增功能時在此加入連結 *@
 <ul class="tree">
     <li class="tree-leaf">
         <NavLink href="" Match="NavLinkMatch.All">首頁</NavLink>
     </li>
-    <li>
-        <details open>
-            <summary>系統管理</summary>
-            <ul>
-                <li class="tree-leaf">
-                    <NavLink href="users">使用者維護</NavLink>
-                </li>
-            </ul>
-        </details>
-    </li>
-    <li>
-        <details open>
-            <summary>郵件作業</summary>
-            <ul>
-                <li class="tree-leaf">
-                    <NavLink href="demo/shipment">寄件登記（範例）</NavLink>
-                </li>
-                <li class="tree-leaf">
-                    <NavLink href="demo/calendar">行事曆（範例）</NavLink>
-                </li>
-            </ul>
-        </details>
-    </li>
-    <li>
-        <details open>
-            <summary>開發工具</summary>
-            <ul>
-                <li class="tree-leaf">
-                    <NavLink href="dev/components">底層元件展示</NavLink>
-                </li>
-            </ul>
-        </details>
-    </li>
+    <AuthorizeView Roles="@AllRoles">
+        <li>
+            <details open>
+                <summary>收件作業</summary>
+                <ul>
+                    <AuthorizeView Roles="@AppRoles.ClerkPages" Context="clerk">
+                        <li class="tree-leaf"><NavLink href="pickup/requests">預約管理</NavLink></li>
+                        <li class="tree-leaf"><NavLink href="pickup/import">EZPost 匯入</NavLink></li>
+                    </AuthorizeView>
+                    <AuthorizeView Roles="@AppRoles.DispatcherPages" Context="dispatcher">
+                        <li class="tree-leaf"><NavLink href="pickup/dispatch">派工作業</NavLink></li>
+                        <li class="tree-leaf"><NavLink href="pickup/calendar">收件行事曆</NavLink></li>
+                    </AuthorizeView>
+                    <AuthorizeView Roles="@AppRoles.CourierPages" Context="courier">
+                        <li class="tree-leaf"><NavLink href="pickup/list">收件清單</NavLink></li>
+                        <li class="tree-leaf"><NavLink href="pickup/results">結果登錄</NavLink></li>
+                    </AuthorizeView>
+                </ul>
+            </details>
+        </li>
+    </AuthorizeView>
+    <AuthorizeView Roles="@AppRoles.Admin">
+        <li>
+            <details open>
+                <summary>基本資料</summary>
+                <ul>
+                    <li class="tree-leaf"><NavLink href="pickup/offices">郵局與轄區</NavLink></li>
+                    <li class="tree-leaf"><NavLink href="pickup/settings">時段與假日</NavLink></li>
+                </ul>
+            </details>
+        </li>
+        <li>
+            <details open>
+                <summary>系統管理</summary>
+                <ul>
+                    <li class="tree-leaf">
+                        <NavLink href="users">使用者維護</NavLink>
+                    </li>
+                </ul>
+            </details>
+        </li>
+        <li>
+            <details open>
+                <summary>開發工具</summary>
+                <ul>
+                    <li class="tree-leaf">
+                        <NavLink href="demo/shipment">寄件登記（範例）</NavLink>
+                    </li>
+                    <li class="tree-leaf">
+                        <NavLink href="demo/calendar">行事曆（範例）</NavLink>
+                    </li>
+                    <li class="tree-leaf">
+                        <NavLink href="dev/components">底層元件展示</NavLink>
+                    </li>
+                </ul>
+            </details>
+        </li>
+    </AuthorizeView>
 </ul>
+
+@code {
+    private static readonly string AllRoles = string.Join(",", AppRoles.All.Select(r => r.Code));
+}

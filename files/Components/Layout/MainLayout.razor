@@ -7,11 +7,15 @@
 <header class="sys-header">
     <div class="sys-logo">
         @* 可置換為公司 Logo 圖片，例如 <img src="images/logo.png" alt="公司名稱" /> *@
-        <span class="sys-logo-text">公司名稱</span>
+        <span class="sys-logo-text">郵局</span>
     </div>
-    <div class="sys-title">使用者管理系統</div>
+    <div class="sys-title">到府收件預約派工系統</div>
     <div class="sys-user">
         <AuthorizeView>
+            @if (context.User.FindFirstValue(PickupActor.OfficeNameClaim) is { } officeName)
+            {
+                <span class="sys-user-office">@officeName</span>
+            }
             <span class="sys-user-name">@context.User.Identity?.Name - @context.User.FindFirstValue("FullName")</span>
         </AuthorizeView>
         <form action="Account/Logout" method="post" class="inline-form">

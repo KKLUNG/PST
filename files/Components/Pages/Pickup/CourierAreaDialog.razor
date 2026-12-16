@@ -1,0 +1,49 @@
+@* 設定行政區的收件人員與順位 *@
+@inherits PickupPage
+@implements IDialogContentComponent<CourierAreaArgs>
+
+<BaseFormDialog Model="model" OnSave="SaveAsync" Columns="1">
+    @if (model.Count == 0)
+    {
+        <BaseField Label="收件人員">@Content.Office.OfficeName 沒有啟用中的收件人員，請先到「使用者維護」新增具有「收件人員」角色的使用者。</BaseField>
+    }
+    @foreach (var item in model)
+    {
+        <BaseField Label="@item.Name" DbInfo="COURIER_AREA：USER_ID、PRIORITY">
+            <div class="pickup-item">
+                <BaseCheckBox @bind-Value="item.Selected" Label="負責此區，順位" />
+                <BaseNumeric @bind-Value="item.Priority" IntegerDigits="2" Min="1" Width="70px" Disabled="@(!item.Selected)" />
+            </div>
+        </BaseField>
+    }
+    <BaseField Label="說明">派工時系統建議當日筆數最少的人；筆數相同時，建議順位數字較小的人。</BaseField>
+</BaseFormDialog>
+
+@code {
+    [Parameter] public CourierAreaArgs Content { get; set; } = default!;
+
+    private List<CourierChoice> model = [];
+
+    protected override async Task LoadAsync()
+    {
+        var current = Content.Area.Couriers.ToDictionary(c => c.UserId, c => c.Priority);
+        model = (await Offices.GetOfficeCouriersAsync(Content.Office.OfficeId))
+            .Select(c => new CourierChoice { UserId = c.CourierId, Name = c.Name, Selected = current.ContainsKey(c.CourierId), Priority = current.GetValueOrDefault(c.CourierId, 1) })
+            .ToList();
+    }
+
+    private Task<bool> SaveAsync() => TryAsync(async () =>
+    {
+        await Offices.SaveCourierAreasAsync(Actor, Content.Area.County, Content.Area.District,
+            model.Where(c => c.Selected).ToDictionary(c => c.UserId, c => c.Priority ?? 1));
+        Notifier.Success($"{Content.Area.County}{Content.Area.District}的收件人員已儲存");
+    });
+
+    private class CourierChoice
+    {
+        public int UserId { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public bool Selected { get; set; }
+        public int? Priority { get; set; }
+    }
+}

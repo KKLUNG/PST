@@ -1,0 +1,57 @@
+@* 增加轄區：指定行政區由本單位負責 (原由其他單位負責時改為本單位) *@
+@using System.ComponentModel.DataAnnotations
+@inherits PickupPage
+@implements IDialogContentComponent<AreaAddArgs>
+
+<BaseFormDialog Model="model" OnSave="SaveAsync" Columns="1">
+    <BaseField Label="縣市" Required="true">
+        <BaseSelect TValue="string" Value="@model.County" ValueChanged="ChangeCounty" ValueExpression="() => model.County" Options="countyOptions" />
+    </BaseField>
+    <BaseField Label="鄉鎮市區" Required="true">
+        <BaseSelect @bind-Value="model.District" Options="districtOptions" Width="320px" />
+    </BaseField>
+    <BaseField Label="說明">
+        一個行政區只由一個單位負責。選擇已有負責單位的行政區時，會改由「@Content.Office.OfficeName」負責，原單位人員在該區的責任區會移除；已登記的預約仍由原單位處理。
+    </BaseField>
+</BaseFormDialog>
+
+@code {
+    [Parameter] public AreaAddArgs Content { get; set; } = default!;
+
+    private readonly AreaForm model = new();
+    private List<AreaOwner> areas = [];
+    private List<BaseOption<string?>> countyOptions = [];
+    private List<BaseOption<string?>> districtOptions = [];
+
+    protected override async Task LoadAsync()
+    {
+        areas = (await Offices.GetAllAreasAsync()).Where(a => a.OfficeId != Content.Office.OfficeId).ToList();
+        countyOptions = areas.Select(a => a.County).Distinct().Select(c => new BaseOption<string?>(c, c)).ToList();
+    }
+
+    private void ChangeCounty(string? county)
+    {
+        model.County = county;
+        model.District = null;
+        districtOptions = areas.Where(a => a.County == county)
+            .Select(a => new BaseOption<string?>(a.District, $"{a.ZipCode} {a.District}（{a.OfficeName ?? "沒有負責單位"}）"))
+            .ToList();
+    }
+
+    private Task<bool> SaveAsync() => TryAsync(async () =>
+    {
+        await Offices.SetAreaOfficeAsync(Actor, model.County!, model.District!, Content.Office.OfficeId);
+        Notifier.Success($"{model.County}{model.District}已改由「{Content.Office.OfficeName}」負責，請設定收件人員");
+    });
+
+    private class AreaForm
+    {
+        [Required(ErrorMessage = "請選擇縣市")]
+        [BaseDbColumn("OFFICE_AREA", "COUNTY")]
+        public string? County { get; set; }
+
+        [Required(ErrorMessage = "請選擇鄉鎮市區")]
+        [BaseDbColumn("OFFICE_AREA", "DISTRICT")]
+        public string? District { get; set; }
+    }
+}

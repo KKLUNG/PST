@@ -1,0 +1,118 @@
+@page "/pickup/requests"
+@attribute [Authorize(Roles = AppRoles.ClerkPages)]
+@inherits PickupPage
+
+<PageTitle>預約管理 - 到府收件預約派工系統</PageTitle>
+<SectionContent SectionName="breadcrumb">收件作業 &gt; 預約管理</SectionContent>
+
+<BaseQueryPanel OnSearch="ReloadAsync" OnReset="ResetAsync" Busy="Loading">
+    <BaseField Label="預約編號">
+        <BaseTextBox @bind-Value="query.No" MaxLength="30" Placeholder="本系統或 EZPost 編號" />
+    </BaseField>
+    <BaseField Label="手機">
+        <BaseMobile @bind-Value="query.Mobile" />
+    </BaseField>
+    <BaseField Label="聯絡人">
+        <BaseTextBox @bind-Value="query.ContactName" MaxLength="50" AutoNext="false" />
+    </BaseField>
+    <BaseField Label="狀態">
+        <BaseSelect @bind-Value="query.Status" Options="statusOptions" AllText="－ 全部 －" />
+    </BaseField>
+    <BaseField Label="收件日期" ColSpan="2">
+        <BaseDateRange @bind-StartValue="query.DateFrom" @bind-EndValue="query.DateTo" Roc="true" />
+    </BaseField>
+</BaseQueryPanel>
+
+@if (rows.Count == PickupService.MaxSearchRows)
+{
+    <div class="msg msg-info">符合的預約較多，只顯示收件日期較新的 @PickupService.MaxSearchRows 筆，請縮小查詢範圍。</div>
+}
+
+<BaseDataGrid Items="rows" Loading="Loading" PageSize="15" StateKey="@GridKey("pickup-requests")"
+              ColumnWidths="150px 100px 80px 110px 115px 1.8fr 1.3fr 95px 90px 195px">
+    <ToolBarContent>
+        <BaseButton Text="新增" Kind="BaseButtonKind.Primary" Icon="BaseIcon.Add" OnClick="CreateAsync" />
+    </ToolBarContent>
+    <Columns>
+        <BaseGridColumn Key="PickupNo"><TemplateColumn Title="預約編號" Context="r"><button type="button" class="pickup-link" @onclick="() => ShowDetailAsync(r)">@r.PickupNo</button></TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="PickupDate"><TemplateColumn Title="收件日期" Align="Align.Center" Context="r">@BaseDateFormat.ToRoc(r.PickupDate)</TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="SlotName"><PropertyColumn Property="r => r.SlotName" Title="時段" Align="Align.Center" /></BaseGridColumn>
+        <BaseGridColumn Key="ContactName"><PropertyColumn Property="r => r.ContactName" Title="聯絡人" /></BaseGridColumn>
+        <BaseGridColumn Key="Mobile"><PropertyColumn Property="r => r.Mobile" Title="手機" /></BaseGridColumn>
+        <BaseGridColumn Key="Address"><PropertyColumn Property="r => r.Address" Title="地址" /></BaseGridColumn>
+        <BaseGridColumn Key="ItemSummary"><PropertyColumn Property="r => r.ItemSummary" Title="郵件" /></BaseGridColumn>
+        <BaseGridColumn Key="Status"><TemplateColumn Title="狀態" Align="Align.Center" Context="r"><PickupStatusTag Status="@r.Status" /></TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="CourierName"><PropertyColumn Property="r => r.CourierName" Title="收件人員" /></BaseGridColumn>
+        <BaseGridColumn Key="actions" Movable="false">
+            <TemplateColumn Title="操作" Align="Align.Center" Context="r">
+                @if (r.Status == PickupStatus.Pending)
+                {
+                    <BaseButton Text="修改" AccessKey="" OnClick="() => EditAsync(r)" />
+                }
+                @if (PickupRules.CanChange(r.Status, PickupStatus.Cancelled))
+                {
+                    <BaseButton Text="取消" AccessKey="" Kind="BaseButtonKind.Danger" OnClick="() => CancelAsync(r)" />
+                }
+            </TemplateColumn>
+        </BaseGridColumn>
+    </Columns>
+</BaseDataGrid>
+
+@code {
+    /// <summary>由首頁連結帶入的狀態條件</summary>
+    [SupplyParameterFromQuery] private string? Status { get; set; }
+
+    private static readonly BaseOption<string?>[] statusOptions = PickupStatus.All.Select(s => new BaseOption<string?>(s.Code, s.Name)).ToArray();
+
+    private PickupQuery query = new();
+    private List<PickupRow> rows = [];
+    private bool started;
+
+    protected override async Task LoadAsync()
+    {
+        if (!started)
+        {
+            started = true;
+            query = DefaultQuery();
+            if (PickupStatus.All.Any(s => s.Code == Status))
+            {
+                // 從首頁的待辦連結進入：不限日期，才看得到逾期的預約
+                query = new PickupQuery { Status = Status };
+            }
+        }
+        rows = await Pickups.SearchAsync(Actor, query);
+    }
+
+    /// <summary>預設查最近一週以後的預約</summary>
+    private PickupQuery DefaultQuery() => new() { DateFrom = Pickups.Today.AddDays(-7) };
+
+    private Task ResetAsync()
+    {
+        query = DefaultQuery();
+        return ReloadAsync();
+    }
+
+    private async Task CreateAsync()
+    {
+        if (await Dialogs.ShowFormAsync<PickupEditDialog, PickupEditArgs>("登記預約", new PickupEditArgs(null), "900px"))
+        {
+            await ReloadAsync();
+        }
+    }
+
+    private async Task EditAsync(PickupRow row)
+    {
+        if (await Dialogs.ShowFormAsync<PickupEditDialog, PickupEditArgs>($"修改預約 {row.PickupNo}", new PickupEditArgs(row), "900px"))
+        {
+            await ReloadAsync();
+        }
+    }
+
+    private async Task CancelAsync(PickupRow row)
+    {
+        if (await Dialogs.ShowFormAsync<CancelDialog, PickupRowArgs>($"取消預約 {row.PickupNo}", new PickupRowArgs(row)))
+        {
+            await ReloadAsync();
+        }
+    }
+}

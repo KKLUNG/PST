@@ -1,0 +1,90 @@
+@* 登錄一筆收件結果 *@
+@using System.ComponentModel.DataAnnotations
+@inherits PickupPage
+@implements IDialogContentComponent<PickupRowArgs>
+
+<BaseFormDialog Model="model" OnSave="SaveAsync" Columns="1" SaveText="登錄">
+    <BaseField Label="預約">@Content.Row.ContactName　@Content.Row.Address</BaseField>
+    <BaseField Label="收件人員">@Content.Row.CourierName　（@BaseDateFormat.ToRoc(Content.Row.PickupDate) @Content.Row.SlotName）</BaseField>
+    <BaseField Label="結果" Required="true">
+        <BaseRadioGroup @bind-Value="model.Result" Options="resultOptions" />
+    </BaseField>
+    <BaseField Label="@(model.Result == PickupResult.Collected ? "收件時間" : "到達時間")" Required="true">
+        <div class="pickup-item">
+            <BaseDatePicker @bind-Value="model.Date" Roc="true" Max="Pickups.Today" />
+            <BaseTextBox @bind-Value="model.Time" MaxLength="5" AutoNext="false" Placeholder="14:30" Width="80px" />
+        </div>
+    </BaseField>
+    @if (model.Result == PickupResult.Collected)
+    {
+        <BaseField Label="實收" Required="true">
+            <div class="pickup-items">
+                @foreach (var item in model.Items)
+                {
+                    <div class="pickup-item">
+                        <span class="pickup-item-name">@item.Name（預約 @item.Booked 件）</span>
+                        <BaseNumeric @bind-Value="item.Quantity" IntegerDigits="4" Min="0" Width="90px" />
+                        <span>件，總重</span>
+                        <BaseNumeric @bind-Value="item.WeightKg" IntegerDigits="5" DecimalDigits="3" Min="0" Width="110px" Placeholder="選填" />
+                        <span>公斤</span>
+                    </div>
+                }
+            </div>
+        </BaseField>
+    }
+    <BaseField Label="說明" Required="@(model.Result == PickupResult.Other)">
+        <BaseTextBox @bind-Value="model.Remark" MaxLength="200" AutoNext="false" />
+    </BaseField>
+</BaseFormDialog>
+
+@code {
+    [Parameter] public PickupRowArgs Content { get; set; } = default!;
+
+    private static readonly BaseOption<string>[] resultOptions =
+        PickupResult.FailureCodes.Prepend(PickupResult.Collected).Select(code => new BaseOption<string>(code, PickupResult.NameOf(code))).ToArray();
+
+    private readonly ResultForm model = new();
+
+    protected override Task LoadAsync()
+    {
+        model.SetTime(Pickups.Now);
+        model.Items = Content.Row.Items.Select(i => new ResultItem { LineNo = i.LineNo, Name = i.MailTypeName, Booked = i.Quantity, Quantity = i.Quantity }).ToList();
+        return Task.CompletedTask;
+    }
+
+    private Task<bool> SaveAsync() => TryAsync(async () =>
+    {
+        var row = Content.Row;
+        await Pickups.RecordResultsAsync(Actor,
+        [
+            new ResultInput(row.PickupId, row.RowVersion, model.Result, model.GetResultAt(), model.Remark,
+                model.Items.Select(i => new ResultItemInput(i.LineNo, i.Quantity, i.WeightKg)).ToList()),
+        ]);
+        Notifier.Success($"預約 {row.PickupNo} 已登錄：{PickupResult.NameOf(model.Result)}");
+    });
+
+    private class ResultForm : ResultTimeForm
+    {
+        [BaseDbColumn("PICKUP_ASSIGNMENT", "RESULT")]
+        public string Result { get; set; } = PickupResult.Collected;
+
+        [StringLength(200)]
+        [BaseDbColumn("PICKUP_ASSIGNMENT", "RESULT_REMARK")]
+        public string? Remark { get; set; }
+
+        public List<ResultItem> Items { get; set; } = [];
+    }
+
+    private class ResultItem
+    {
+        public int LineNo { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public int Booked { get; set; }
+
+        [BaseDbColumn("PICKUP_ITEM", "ACTUAL_QUANTITY")]
+        public int? Quantity { get; set; }
+
+        [BaseDbColumn("PICKUP_ITEM", "ACTUAL_WEIGHT_KG")]
+        public decimal? WeightKg { get; set; }
+    }
+}

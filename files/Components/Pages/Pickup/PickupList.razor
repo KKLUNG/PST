@@ -1,0 +1,148 @@
+@page "/pickup/list"
+@attribute [Authorize(Roles = AppRoles.CourierPages)]
+@inherits PickupPage
+@inject IJSRuntime JS
+
+<PageTitle>收件清單 - 到府收件預約派工系統</PageTitle>
+<SectionContent SectionName="breadcrumb">收件作業 &gt; 收件清單</SectionContent>
+
+<div class="no-print">
+    <BaseQueryPanel OnSearch="ReloadAsync" OnReset="ResetAsync" Busy="Loading">
+        <BaseField Label="收件日期">
+            <BaseDatePicker @bind-Value="date" Roc="true" />
+        </BaseField>
+        <BaseField Label="收件人員">
+            @if (Actor?.IsDispatcher == true)
+            {
+                <BaseSelect @bind-Value="courierId" Options="courierOptions" AllText="－ 全部（每人一頁） －" Width="220px" />
+            }
+            else
+            {
+                @Actor?.Name
+            }
+        </BaseField>
+    </BaseQueryPanel>
+    <div class="base-button-bar">
+        <BaseButton Text="列印" AccessKey="" Kind="BaseButtonKind.Primary" Icon="BaseIcon.Print" Disabled="@(rows.Count == 0)" OnClick="PrintAsync" />
+    </div>
+    <div class="msg msg-info">下方即為列印內容（A4 橫式）。按「列印」後系統會記錄列印時間，之後若改派、改期或取消，會提醒以電話通知收件人員。</div>
+    @if (rows.Count == 0 && !Loading)
+    {
+        <div class="text-muted">@BaseDateFormat.ToRoc(shownDate) 沒有已派工、尚未登錄結果的預約。</div>
+    }
+</div>
+
+@foreach (var sheet in rows.GroupBy(r => r.CourierId))
+{
+    var first = sheet.First();
+    var index = 0;
+    <section class="pickup-sheet">
+        <h1>到府收件清單</h1>
+        <div class="pickup-sheet-head">
+            <span>單位：@first.OfficeName</span>
+            <span>收件人員：<strong>@first.CourierName</strong></span>
+            <span>收件日期：<strong>@BaseDateFormat.ToRoc(shownDate)</strong></span>
+            <span>共 @sheet.Count() 筆 @sheet.Sum(r => r.TotalQuantity) 件</span>
+            <span>列印時間：@BaseDateFormat.ToRoc(printedAt) @printedAt.ToString("HH:mm")</span>
+        </div>
+        <table class="pickup-table pickup-sheet-table">
+            <thead>
+                <tr>
+                    <th>序</th>
+                    <th>時段</th>
+                    <th>預約編號</th>
+                    <th>聯絡人／電話</th>
+                    <th>地址</th>
+                    <th>郵件</th>
+                    <th>備註</th>
+                    <th>實收件數</th>
+                    <th>收件時間</th>
+                    <th>未收成原因</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in sheet)
+                {
+                    <tr>
+                        <td class="num">@(++index)</td>
+                        <td>@row.SlotName</td>
+                        <td>@row.PickupNo</td>
+                        <td>
+                            <div>@row.ContactName</div>
+                            <div>@row.Mobile</div>
+                            @if (row.Tel is not null)
+                            {
+                                <div>@row.Tel</div>
+                            }
+                        </td>
+                        <td>@row.ZipCode @row.Address</td>
+                        <td>
+                            @foreach (var item in row.Items)
+                            {
+                                <div>@item.MailTypeName @item.Quantity 件@(item.EstUnitWeightKg is null ? null : $"（單件約 {BaseNumberFormat.Format(item.EstUnitWeightKg, 3)} 公斤）")</div>
+                            }
+                        </td>
+                        <td>@row.Remark</td>
+                        <td></td>
+                        <td></td>
+                        <td class="reasons">
+                            <div>□ 無人在家</div>
+                            <div>□ 客戶拒絕</div>
+                            <div>□ 其他＿＿＿＿</div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <div class="pickup-sheet-foot">
+            <span>本清單含個人資料，登錄結果後請依規定回收銷毀。</span>
+            <span>收件人員簽章：＿＿＿＿＿＿＿＿</span>
+        </div>
+    </section>
+}
+
+@code {
+    private DateTime? date;
+    private int? courierId;
+    private DateTime shownDate = DateTime.Today;
+    private DateTime printedAt = DateTime.Now;
+    private List<BaseOption<int?>> courierOptions = [];
+    private List<PickupRow> rows = [];
+
+    protected override async Task LoadAsync()
+    {
+        if (date is null)
+        {
+            date = Pickups.Today;
+            courierOptions = (await Pickups.GetCouriersAsync(Actor)).Select(c => new BaseOption<int?>(c.CourierId, c.Name)).ToList();
+        }
+        shownDate = date.Value;
+        printedAt = Pickups.Now;
+        rows = await Pickups.GetPickupListAsync(Actor, shownDate, courierId);
+    }
+
+    private Task ResetAsync()
+    {
+        date = null;
+        courierId = null;
+        return ReloadAsync();
+    }
+
+    private async Task PrintAsync()
+    {
+        // 重新查詢後再列印，避免印出已改派或取消的預約
+        await ReloadAsync();
+        if (rows.Count == 0)
+        {
+            Notifier.Warning("清單已沒有可列印的預約");
+            return;
+        }
+
+        if (await TryAsync(() => Pickups.MarkPrintedAsync(Actor, rows.Select(r => r.PickupId).ToList())))
+        {
+            // 先更新畫面再開啟列印
+            StateHasChanged();
+            await JS.InvokeVoidAsync("pickup.print");
+        }
+    }
+}

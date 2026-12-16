@@ -1,0 +1,266 @@
+@page "/pickup/dispatch"
+@attribute [Authorize(Roles = AppRoles.DispatcherPages)]
+@inherits PickupPage
+
+<PageTitle>派工作業 - 到府收件預約派工系統</PageTitle>
+<SectionContent SectionName="breadcrumb">收件作業 &gt; 派工作業</SectionContent>
+
+<BaseQueryPanel OnSearch="ReloadAsync" OnReset="ResetAsync" Busy="Loading">
+    <BaseField Label="狀態">
+        <BaseSelect @bind-Value="status" Options="statusOptions" Placeholder="@null" />
+    </BaseField>
+    <BaseField Label="收件日期">
+        @if (status == PickupStatus.Failed)
+        {
+            <span class="text-muted">未收成的預約不分日期，全部列出</span>
+        }
+        else
+        {
+            <BaseDatePicker @bind-Value="date" Roc="true" />
+        }
+    </BaseField>
+    @if (unitOptions.Count > 1)
+    {
+        <BaseField Label="收投單位" ColSpan="2">
+            <BaseSelect @bind-Value="officeId" Options="unitOptions" AllText="－ 全部 －" Width="260px" />
+        </BaseField>
+    }
+</BaseQueryPanel>
+
+@if (pendingDates.Count > 0)
+{
+    <div class="pickup-dates">
+        <span>待派工：</span>
+        @foreach (var item in pendingDates)
+        {
+            var overdue = item.Date < Pickups.Today;
+            <button type="button" class="pickup-date @(item.Date == shownDate && shownStatus == PickupStatus.Pending ? "active" : null) @(overdue ? "overdue" : null)"
+                    title="@(overdue ? "收件日期已過，請受理人員修改日期" : null)" @onclick="() => ShowPendingAsync(item.Date)">
+                @BaseDateFormat.ToRoc(item.Date)（@item.Count）
+            </button>
+        }
+    </div>
+}
+
+@if (couriers.Count > 0)
+{
+    <div class="section-title">收件人員工作量（@BaseDateFormat.ToRoc(shownDate)，筆數／件數）</div>
+    <table class="pickup-table pickup-loads">
+        <thead>
+            <tr>
+                <th>收件人員</th>
+                @if (unitOptions.Count > 1)
+                {
+                    <th>單位</th>
+                }
+                @foreach (var slot in slots)
+                {
+                    <th>@slot.SlotName</th>
+                }
+                <th>合計</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var courier in couriers)
+            {
+                <tr>
+                    <td>@courier.Name</td>
+                    @if (unitOptions.Count > 1)
+                    {
+                        <td>@courier.OfficeName</td>
+                    }
+                    @foreach (var slot in slots)
+                    {
+                        <td class="num">@LoadText(courier.Slots.GetValueOrDefault(slot.SlotId))</td>
+                    }
+                    <td class="num"><strong>@courier.TotalRequests ／ @courier.TotalQuantity</strong></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+<BaseDataGrid Items="rows" Loading="Loading" PageSize="20" StateKey="@GridKey("pickup-dispatch")" EmptyText="@($"沒有{PickupStatus.NameOf(shownStatus)}的預約")"
+              ColumnWidths="150px 100px 80px 100px 1.6fr 1.2fr 1fr 185px 195px">
+    <ToolBarContent>
+        @if (shownStatus == PickupStatus.Pending && rows.Count > 0)
+        {
+            <BaseButton Text="整批派工" AccessKey="" Kind="BaseButtonKind.Primary" Icon="BaseIcon.Confirm" OnClick="AssignAllAsync" />
+        }
+    </ToolBarContent>
+    <Columns>
+        <BaseGridColumn Key="PickupNo"><TemplateColumn Title="預約編號" Context="r"><button type="button" class="pickup-link" @onclick="() => ShowDetailAsync(r)">@r.PickupNo</button></TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="PickupDate"><TemplateColumn Title="收件日期" Align="Align.Center" Context="r">@BaseDateFormat.ToRoc(r.PickupDate)</TemplateColumn></BaseGridColumn>
+        <BaseGridColumn Key="SlotName"><PropertyColumn Property="r => r.SlotName" Title="時段" Align="Align.Center" /></BaseGridColumn>
+        <BaseGridColumn Key="ContactName"><PropertyColumn Property="r => r.ContactName" Title="聯絡人" /></BaseGridColumn>
+        <BaseGridColumn Key="Address"><PropertyColumn Property="r => r.Address" Title="地址" /></BaseGridColumn>
+        <BaseGridColumn Key="ItemSummary"><PropertyColumn Property="r => r.ItemSummary" Title="郵件" /></BaseGridColumn>
+        <BaseGridColumn Key="Remark"><PropertyColumn Property="r => r.Remark" Title="備註" /></BaseGridColumn>
+        <BaseGridColumn Key="Courier">
+            <TemplateColumn Title="收件人員" Context="r">
+                @if (r.Status == PickupStatus.Pending)
+                {
+                    <BaseSelect TValue="int?" Value="@picks.GetValueOrDefault(r.PickupId)" ValueChanged="id => picks[r.PickupId] = id" Options="CourierOptions(r)" Width="165px" />
+                }
+                else
+                {
+                    @r.CourierName
+                    @if (r.Status == PickupStatus.Failed)
+                    {
+                        <span>（@PickupResult.NameOf(r.Result)）</span>
+                    }
+                    else if (r.PrintedAt is not null)
+                    {
+                        <span class="text-muted">（清單已列印）</span>
+                    }
+                }
+            </TemplateColumn>
+        </BaseGridColumn>
+        <BaseGridColumn Key="actions" Movable="false">
+            <TemplateColumn Title="操作" Align="Align.Center" Context="r">
+                @if (r.Status == PickupStatus.Pending)
+                {
+                    <BaseButton Text="派工" AccessKey="" Disabled="@(picks.GetValueOrDefault(r.PickupId) is null || r.PickupDate < Pickups.Today)" OnClick="() => AssignAsync(r)" />
+                }
+                @if (r.Status == PickupStatus.Assigned)
+                {
+                    <BaseButton Text="改派" AccessKey="" OnClick="() => ReassignAsync(r)" />
+                }
+                @if (r.Status is PickupStatus.Assigned or PickupStatus.Failed)
+                {
+                    <BaseButton Text="改期" AccessKey="" OnClick="() => RescheduleAsync(r)" />
+                }
+            </TemplateColumn>
+        </BaseGridColumn>
+    </Columns>
+</BaseDataGrid>
+
+@code {
+    /// <summary>由首頁連結帶入的狀態</summary>
+    [SupplyParameterFromQuery] private string? Status { get; set; }
+
+    private static readonly BaseOption<string?>[] statusOptions =
+    [
+        new(PickupStatus.Pending, "待派工"),
+        new(PickupStatus.Assigned, "已派工（改派、改期）"),
+        new(PickupStatus.Failed, "未收成（待改期）"),
+    ];
+
+    private string? status = PickupStatus.Pending;
+    private DateTime? date;
+    private int? officeId;
+
+    // 目前清單對應的條件 (使用者改了條件但還沒按查詢時，畫面仍以查詢當時的為準)
+    private string shownStatus = PickupStatus.Pending;
+    private DateTime shownDate = DateTime.Today;
+
+    private IReadOnlyList<PickupRow> rows = [];
+    private IReadOnlyList<CourierLoad> couriers = [];
+    private List<(DateTime Date, int Count)> pendingDates = [];
+    private List<PickupTimeSlot> slots = [];
+    private List<BaseOption<int?>> unitOptions = [];
+    // 各預約選擇的收件人員，預設為系統建議
+    private Dictionary<long, int?> picks = [];
+
+    protected override async Task LoadAsync()
+    {
+        pendingDates = await Pickups.GetPendingDatesAsync(Actor);
+        if (slots.Count == 0)
+        {
+            slots = await Offices.GetSlotsAsync(activeOnly: false);
+            unitOptions = (await Offices.GetUnitsAsync(Actor)).Select(o => new BaseOption<int?>(o.OfficeId, o.OfficeName)).ToList();
+            if (statusOptions.Any(o => o.Value == Status))
+            {
+                status = Status;
+            }
+        }
+
+        // 沒有指定日期時，帶入今天以後最早有待派工的日期
+        date ??= pendingDates.Where(d => d.Date >= Pickups.Today).Select(d => (DateTime?)d.Date).FirstOrDefault() ?? Pickups.Today;
+        shownStatus = status ?? PickupStatus.Pending;
+        shownDate = date.Value;
+
+        var board = await Pickups.GetDispatchBoardAsync(Actor, shownDate, shownStatus, officeId);
+        rows = board.Rows;
+        couriers = board.Couriers;
+        picks = rows.ToDictionary(r => r.PickupId, r => r.SuggestedCourierId);
+    }
+
+    private Task ResetAsync()
+    {
+        status = PickupStatus.Pending;
+        date = null;
+        officeId = null;
+        return ReloadAsync();
+    }
+
+    private Task ShowPendingAsync(DateTime value)
+    {
+        status = PickupStatus.Pending;
+        date = value;
+        return ReloadAsync();
+    }
+
+    private IEnumerable<BaseOption<int?>> CourierOptions(PickupRow row) => couriers
+        .Where(c => c.OfficeId == row.OfficeId)
+        .Select(c => new BaseOption<int?>(c.CourierId, c.CourierId == row.SuggestedCourierId ? $"{c.Name}（建議）" : c.Name));
+
+    private static string LoadText(SlotLoad? load) => load is null ? "－" : $"{load.Requests} ／ {load.Quantity}";
+
+    private AssignInput ToInput(PickupRow row) => new(row.PickupId, row.RowVersion, picks[row.PickupId]!.Value, row.SuggestedCourierId);
+
+    private async Task AssignAsync(PickupRow row)
+    {
+        var name = couriers.First(c => c.CourierId == picks[row.PickupId]).Name;
+        if (await TryAsync(() => Pickups.AssignAsync(Actor, [ToInput(row)])))
+        {
+            Notifier.Success($"預約 {row.PickupNo} 已派給 {name}");
+        }
+        await ReloadAsync();
+    }
+
+    private async Task AssignAllAsync()
+    {
+        if (shownDate < Pickups.Today)
+        {
+            Notifier.Warning("收件日期已過，請先由受理人員修改日期");
+            return;
+        }
+
+        var selected = rows.Where(r => picks.GetValueOrDefault(r.PickupId) is not null).ToList();
+        if (selected.Count == 0)
+        {
+            Notifier.Warning("沒有已選擇收件人員的預約。此單位可能尚未設定收件人員或責任區");
+            return;
+        }
+
+        var summary = string.Join("、", selected.GroupBy(r => picks[r.PickupId]).Select(g => $"{couriers.First(c => c.CourierId == g.Key).Name} {g.Count()} 筆"));
+        var skipped = rows.Count - selected.Count;
+        if (!await Dialogs.ConfirmAsync($"將 {selected.Count} 筆預約派工：{summary}。{(skipped > 0 ? $"另有 {skipped} 筆未選擇收件人員，不會派工。" : null)}", "整批派工", "派工"))
+        {
+            return;
+        }
+
+        if (await TryAsync(() => Pickups.AssignAsync(Actor, selected.Select(ToInput).ToList())))
+        {
+            Notifier.Success($"已派工 {selected.Count} 筆");
+        }
+        await ReloadAsync();
+    }
+
+    private async Task ReassignAsync(PickupRow row)
+    {
+        if (await Dialogs.ShowFormAsync<ReassignDialog, PickupRowArgs>($"改派 {row.PickupNo}", new PickupRowArgs(row)))
+        {
+            await ReloadAsync();
+        }
+    }
+
+    private async Task RescheduleAsync(PickupRow row)
+    {
+        if (await Dialogs.ShowFormAsync<RescheduleDialog, PickupRowArgs>($"改期 {row.PickupNo}", new PickupRowArgs(row)))
+        {
+            await ReloadAsync();
+        }
+    }
+}

@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using BaseComponents;
+using BlazorUserManagement.Data.Pickup;
 
 namespace BlazorUserManagement.Data
 {
@@ -63,6 +64,20 @@ namespace BlazorUserManagement.Data
         /// 最後登入日期
         /// </summary>
         public DateTime? LastLoginDate { get; set; }
+
+        /// <summary>
+        /// 所屬責任局或單位 (系統管理員可不設定)
+        /// </summary>
+        [Column("OFFICE_ID")]
+        public int? OfficeId { get; set; }
+
+        [ForeignKey(nameof(OfficeId))]
+        public PostOffice? Office { get; set; }
+
+        /// <summary>
+        /// 角色，代碼見 AppRoles
+        /// </summary>
+        public List<UserRole> Roles { get; set; } = [];
     }
 
     /// <summary>
@@ -101,6 +116,25 @@ namespace BlazorUserManagement.Data
         public DateTime CreatedDate { get; set; }
         public DateTime? UpdatedDate { get; set; }
         public DateTime? LastLoginDate { get; set; }
+        public int? OfficeId { get; set; }
+        public string? OfficeName { get; set; }
+        public IReadOnlyList<string> Roles { get; set; } = [];
+
+        public static UserDto From(User user) => new()
+        {
+            UserId = user.UserId,
+            Username = user.Username,
+            Email = user.Email,
+            FullName = user.FullName,
+            IsActive = user.IsActive,
+            CreatedDate = user.CreatedDate,
+            UpdatedDate = user.UpdatedDate,
+            LastLoginDate = user.LastLoginDate,
+            OfficeId = user.OfficeId,
+            OfficeName = user.Office?.OfficeName,
+            // 依固定順序顯示 (系統管理員、受理、派工、收件)
+            Roles = AppRoles.All.Select(r => r.Code).Where(code => user.Roles.Any(r => r.RoleCode == code)).ToList(),
+        };
     }
 
     /// <summary>
@@ -129,6 +163,13 @@ namespace BlazorUserManagement.Data
         [StringLength(100, MinimumLength = 6, ErrorMessage = "密碼長度必須至少6個字元")]
         [BaseDbColumn("Users", "PasswordHash")]
         public string? Password { get; set; }
+
+        /// <summary>所屬責任局或單位：有受理、派工、收件角色時必填</summary>
+        [BaseDbColumn("Users", "OFFICE_ID")]
+        public int? OfficeId { get; set; }
+
+        /// <summary>角色代碼；沒有角色的使用者只能登入，不能使用任何作業</summary>
+        public List<string> Roles { get; set; } = [];
     }
 
     /// <summary>
@@ -150,5 +191,13 @@ namespace BlazorUserManagement.Data
         /// </summary>
         [BaseDbColumn("Users", "IsActive")]
         public bool? IsActive { get; set; }
+
+        /// <summary>所屬責任局或單位名稱 (部分符合)</summary>
+        [BaseDbColumn("POST_OFFICE", "OFFICE_NAME")]
+        public string? OfficeName { get; set; }
+
+        /// <summary>角色代碼</summary>
+        [BaseDbColumn("USER_ROLE", "ROLE_CODE")]
+        public string? RoleCode { get; set; }
     }
 }

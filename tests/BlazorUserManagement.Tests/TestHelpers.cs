@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using BlazorUserManagement.Data;
@@ -18,6 +19,8 @@ public sealed class TestDbContextFactory : IDbContextFactory<ApplicationDbContex
     {
         _options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase($"test-{Guid.NewGuid()}")
+            // 記憶體資料庫不支援交易，忽略警告 (交易、唯一索引、ROW_VERSION 由端對端測試確認)
+            .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
             .Options;
     }
 

@@ -1,0 +1,35 @@
+@* 假日對話框 *@
+@inherits PickupPage
+@implements IDialogContentComponent<HolidayEditArgs>
+
+<BaseFormDialog Model="model" OnSave="SaveAsync" Columns="1">
+    <BaseField Label="日期" Required="true">
+        <BaseDatePicker @bind-Value="model.HolidayDate" Roc="true" ReadOnly="@(Content.Holiday is not null)" />
+    </BaseField>
+    <BaseField Label="名稱" Required="true">
+        <BaseTextBox @bind-Value="model.HolidayName" MaxLength="50" AutoNext="false" />
+    </BaseField>
+    <BaseField Label="類別">
+        <BaseCheckBox @bind-Value="model.IsWorkday" Label="補行上班日（週六、週日仍提供到府收件）" />
+    </BaseField>
+</BaseFormDialog>
+
+@code {
+    [Parameter] public HolidayEditArgs Content { get; set; } = default!;
+
+    private readonly HolidayForm model = new();
+
+    protected override Task LoadAsync()
+    {
+        model.HolidayDate = Content.Holiday?.HolidayDate;
+        model.HolidayName = Content.Holiday?.HolidayName;
+        model.IsWorkday = Content.Holiday?.IsWorkday ?? false;
+        return Task.CompletedTask;
+    }
+
+    private Task<bool> SaveAsync() => TryAsync(async () =>
+    {
+        await Offices.SaveHolidayAsync(Actor, model);
+        Notifier.Success($"{BaseDateFormat.ToRoc(model.HolidayDate)}「{model.HolidayName}」已儲存");
+    });
+}
